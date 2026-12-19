@@ -1,8 +1,8 @@
-"""Karachi Sky — self-contained Blender 4.3+ animation.
+"""Karachi Sky V2 — self-contained Blender 4.3+ animation.
 In Blender: Scripting > Open > Run Script, then Render > Render Animation.
 In a terminal:
-    blender -b --python-exit-code 1 --python Karachi_Sky_Blender.py -- --render
-    blender -b --python-exit-code 1 --python Karachi_Sky_Blender.py -- --preview --render
+    blender -b --python-exit-code 1 --python Karachi_Sky_Blender_V2.py -- --render
+    blender -b --python-exit-code 1 --python Karachi_Sky_Blender_V2.py -- --preview --render
 """
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ import random
 import sys
 from pathlib import Path
 
+import _cycles
 import bmesh
 import bpy
 from mathutils import Euler, Vector
 
-JET_NAME = "KARACHI SKY"
+JET_NAME = "YASIR JALAL"
 FPS = 24
 SHOT_SECONDS = (5, 5, 5, 4, 6, 5)
 
@@ -70,8 +71,8 @@ def box(name, center, size, mat):
     return mesh_object(name, verts, faces, [mat], ids)
 
 
-def sphere(name, position, scale, mat, parent=None):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, location=position)
+def sphere(name, position, scale, mat, parent=None, *, segments=24):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=segments // 2, location=position)
     obj = bpy.context.object
     obj.name = name
     obj.scale = scale
@@ -127,16 +128,44 @@ def make_jet():
     navy = material("Midnight blue livery", (0.012, 0.036, 0.093), 0.4, 0.25)
     gold = material("Warm gold trim", (0.83, 0.48, 0.10), 0.48, 0.3)
     glass = material("Blue-black glass", (0.018, 0.052, 0.082), 0.38, 0.17)
+    windshield = material("Smoke teal windshield", (.053,.143,.183), .49, .14)
     rim = material("Brushed alloy", (0.48, 0.57, 0.65), 0.7, 0.25)
     dark = material("Engine interior", (0.016, 0.019, 0.022), 0.4, 0.49)
     red = material("Port navigation light", (1.0, 0.025, 0.02), glow=5)
     green = material("Starboard navigation light", (0.016, 1, 0.42), glow=5)
     lamp = material("White wing light", (0.8, 0.92, 1), glow=4)
 
+    profile = [
+        (-7.2, .035, .06), (-6.35, .42, .44), (-5.2, .82, .84),
+        (-3.8, 1.02, .99), (2.9, 1.02, .99), (4.55, 1, .97),
+        (5.05, .91, .87), (5.9, .65, .58), (6.7, .35, .30),
+        (7.25, .025, .035),
+    ]
+
+    def hull_surface(x, z, side, gap):
+        for (left, ry0, rz0), (right, ry1, rz1) in zip(profile, profile[1:]):
+            if left <= x <= right:
+                weight = (x - left) / (right - left)
+                ry = ry0 + (ry1 - ry0) * weight
+                rz = rz0 + (rz1 - rz0) * weight
+                y = ry * math.sqrt(max(0, 1 - (z / rz)**2))
+                return x, side * (y + gap), z
+        raise ValueError("Aircraft surface feature is outside the fuselage")
+
+    def cabin_pane(name, x, z, width, height, side, gap, mat):
+        # Triangles retain the curved silhouette and keep the glass flush with the paint.
+        verts = [hull_surface(x, z, side, gap)]
+        for j in range(28):
+            angle = math.tau * j / 28
+            verts.append(hull_surface(x + width*math.cos(angle),
+                                      z + height*math.sin(angle), side, gap))
+        faces = [(0, j + 1, (j + 1) % 28 + 1) for j in range(28)]
+        if side > 0:
+            faces = [face[::-1] for face in faces]
+        mesh_object(name, verts, faces, [mat], parent=root)
+
     def hull_material(section, angle):
         height = math.sin(angle)
-        if section == 6 and 0.31 < height < 0.92 and abs(math.cos(angle)) > 0.28:
-            return 3
         if section in range(1, 7):
             if -0.24 < height < -0.09:
                 return 2
@@ -144,12 +173,8 @@ def make_jet():
                 return 1
         return 0
 
-    lathe("Flight deck and fuselage", [
-        (-7.2, .035, .06), (-6.35, .42, .44), (-5.2, .82, .84),
-        (-3.8, 1.02, .99), (2.9, 1.02, .99), (4.55, 1, .97),
-        (5.05, .91, .87), (5.9, .65, .58), (6.7, .35, .30),
-        (7.25, .025, .035),
-    ], (0, 0, 0), [white, navy, gold, glass], root, hull_material, steps=64)
+    lathe("Flight deck and fuselage", profile,
+          (0, 0, 0), [white, navy, gold], root, hull_material, steps=96)
 
     for side in (-1, 1):
         def wing_section(leading, trailing, y, z, thickness):
@@ -175,24 +200,47 @@ def make_jet():
         ], (-4.35, side*1.5, .39), [navy, rim, dark, gold], root,
             lambda i, angle: (1, 1, 0, 0, 3, 2, 2, 2)[i])
         sphere(f"Intake spinner {side}", (-3.55, side*1.5, .39), (.27,.12,.12), rim, root)
-        for j in range(9):
-            x = 3.5 - j * .82
-            y = side * (0.96 if x > -3.4 else 0.9)
-            sphere(f"Window bezel {side}.{j}", (x,y,.38), (.158,.082,.223), rim, root)
-            sphere(f"Cabin glass {side}.{j}", (x,y+side*.043,.38),
-                   (.126,.055,.172), glass, root)
+        for j in range(8):
+            x = 2.65 - j * .82
+            cabin_pane(f"Cabin trim {side}.{j}", x, .39, .151, .174, side, .012, rim)
+            cabin_pane(f"Cabin glass {side}.{j}", x, .39, .129, .151, side, .019, glass)
+        for index, corners in enumerate((
+            ((3.97,.39),(4.65,.41),(4.76,.68),(4.02,.70)),
+            ((4.72,.41),(5.3,.35),(5.22,.52),(4.84,.67)),
+            ((5.35,.34),(5.79,.28),(5.68,.39),(5.29,.51)),
+        )):
+            # Match the panel curvature across the nose, including the center of the pane.
+            center_x = sum(pair[0] for pair in corners) / 4
+            center_z = sum(pair[1] for pair in corners) / 4
+            points = [hull_surface(center_x, center_z, side, .028)]
+            for j, (x,z) in enumerate(corners):
+                qx,qz = corners[(j+1)%4]
+                points.extend(hull_surface(x+(qx-x)*k/6, z+(qz-z)*k/6, side, .028)
+                              for k in range(6))
+            faces = [(0,j+1,(j+1)%24+1) for j in range(24)]
+            if side > 0:
+                faces = [face[::-1] for face in faces]
+            mesh_object(f"Flight deck pane {side}.{index}", points, faces, [windshield], parent=root)
+        for wing_y in (2.9, 4.5, 5.8):
+            w = wing_y * side
+            airfoil(f"Flap track fairing {side}.{wing_y}", [
+                ((-2.35,w-.08,-.20),(-3.58,w-.08,-.20),
+                 (-3.58,w+.08,-.20),(-2.35,w+.08,-.20)),
+                ((-2.71,w-.04,-.40),(-3.45,w-.04,-.38),
+                 (-3.45,w+.04,-.38),(-2.71,w+.04,-.40)),
+            ], rim, root)
         sphere(f"Wingtip lamp {side}", (-2.72, side*8.13, .83),
-               (.14,.13,.10), red if side < 0 else green, root)
+               (.105,.10,.08), red if side < 0 else green, root)
         sphere(f"Landing light {side}", (.16, side*3.36, -.17), (.14,.16,.10), lamp, root)
         lettering = bpy.data.curves.new(f"Livery letters {side}", "FONT")
         lettering.body = JET_NAME
         lettering.align_x = "CENTER"
-        lettering.size = .43
+        lettering.size = .42
         lettering.extrude = .002
         text = bpy.data.objects.new(f"Livery {side}", lettering)
         scene.collection.objects.link(text)
         text.parent = root
-        text.location = (0.22, side*1.043, -.15)
+        text.location = (1.12, side*1.045, -.04)
         text.rotation_euler = (math.pi/2, 0, 0 if side < 0 else math.pi)
         lettering.materials.append(white)
 
@@ -200,6 +248,10 @@ def make_jet():
         ((-3.75,-.16,.45), (-7.03,-.16,.45), (-7.03,.16,.45), (-3.75,.16,.45)),
         ((-5.09,-.085,2.98), (-7.02,-.085,2.98), (-7.02,.085,2.98), (-5.09,.085,2.98)),
     ], navy, root)
+    for side in (-1, 1):
+        stripe = [(-4.76, side*.162,.75),(-5.27,side*.135,1.05),
+                  (-7.02,side*.135,1.74),(-7.02,side*.14,1.52)]
+        mesh_object(f"Gold tail sweep {side}", stripe, [(0,1,2,3)], [gold], parent=root)
     return root
 
 
@@ -217,6 +269,19 @@ def make_city(seed=28):
         material("Window lights • amber", (1,.43,.12), glow=2.4),
         material("Window lights • ivory", (.62,.81,1), glow=1.35),
     ]
+    for i, facade_mat in enumerate(facade):
+        nodes = facade_mat.node_tree.nodes
+        links = facade_mat.node_tree.links
+        noise = nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value = 1.85
+        noise.inputs["Detail"].default_value = 3
+        links.new(nodes.new("ShaderNodeTexCoord").outputs["Object"], noise.inputs["Vector"])
+        tone = nodes.new("ShaderNodeMixRGB")
+        tone.blend_type = "MULTIPLY"
+        tone.inputs[1].default_value = facade_mat.diffuse_color
+        tone.inputs[2].default_value = (.41,.46,.50,1)
+        links.new(noise.outputs["Fac"], tone.inputs[0])
+        links.new(tone.outputs[0], nodes.get("Principled BSDF").inputs["Base Color"])
     box("Coastal land", (5,198,-.62), (700,378,1.2), land)
     verts, faces, ids = [], [], []
     lamps, lamp_faces, lamp_ids = [], [], []
@@ -226,19 +291,25 @@ def make_city(seed=28):
             y = 20 + row * 17
             if abs(x-72) < 30 and 10 < y < 62:
                 continue
-            if randomizer.random() < .10:
+            if randomizer.random() < (.20 if (col//3 + row//2) % 4 == 0 else .08):
                 continue
             for offset in (-4.6, 4.6):
                 bx = x + offset + randomizer.uniform(-.9,.9)
                 by = y + randomizer.uniform(-2.6,2.6)
                 w = randomizer.uniform(4.0,6.9)
                 d = randomizer.uniform(4.6,9.7)
-                h = randomizer.uniform(2.3,8.5)
+                district = 0.62 + .62*math.sin(col*.37 + row*.23)**2
+                h = randomizer.uniform(2.1,9.4) * district
                 if randomizer.random() < .045 and row > 2:
                     h *= 2.1
                 append_box(verts, faces, ids, (bx,by,h/2), (w,d,h),
                            randomizer.randrange(len(facade)))
-                append_box(verts, faces, ids, (bx,by,h+.35), (w*.40,d*.36,.7), 1)
+                append_box(verts, faces, ids, (bx,by,h+.16), (w+.16,d+.16,.32), 1)
+                append_box(verts, faces, ids, (bx+w*.16,by-d*.15,h+.47), (w*.32,d*.31,.8), 1)
+                if h >= 8:
+                    append_box(verts, faces, ids, (bx,by,h*.5), (w+.16,d+.12,.13), 1)
+                    append_box(verts, faces, ids, (bx-w*.22,by+d*.22,h+.59),
+                               (.39,.39,1.18), 2)
                 for floor in range(1, int(h)):
                     for along in (-.32, 0, .32):
                         if randomizer.random() < .43:
@@ -260,7 +331,17 @@ def make_city(seed=28):
         append_box(verts, faces, ids, (x,158,.026), (3,294,.07), 0)
         for y in range(14, 303, 5):
             append_box(verts, faces, ids, (x,y,.07), (.09,1,.045), 1)
-    mesh_object("Boulevards and amber road markings", verts, faces, [road,lit_road], ids)
+    for x,y,h,w in ((44,89,29,6), (109,104,23,8), (-37,64,26,7),
+                    (-18,133,32,8), (143,154,35,8), (129,124,24,7),
+                    (164,169,21,8), (34,182,22,7)):
+        append_box(verts, faces, ids, (x,y,h/2), (w,w*.64,h), 0)
+        append_box(verts, faces, ids, (x,y,h+.22), (w+.16,w*.64+.16,.44), 0)
+        for floor in range(2, h-1):
+            for bay in (-.32,-.10,.12,.34):
+                if randomizer.random() < .55:
+                    append_box(verts, faces, ids, (x+w*bay,y-w*.32-.035,floor),
+                               (.35,.045,.18), 1)
+    mesh_object("Boulevards, road lights and distant towers", verts, faces, [road,lit_road], ids)
 
 
 def make_landmark():
@@ -268,15 +349,24 @@ def make_landmark():
     shadow = material("Monument • doorway", (.029,.067,.085), roughness=.52)
     warm = material("Monument • path lights", (1,.48,.16), glow=2.7)
     x, y = 72, 34
-    box("Monument platform", (x,y,.62), (31,23,1.3), stone)
+    for step in range(7):
+        inset = step*.39
+        box(f"Monument stair {step}", (x,y,.085 + .165*step),
+            (34-2*inset,27-2*inset,.17), stone)
+    box("Monument platform", (x,y,1.15), (29.2,22.3,.29), stone)
     box("Monument podium", (x,y,1.74), (23,18,1.1), stone)
     box("Monument walls", (x,y,6.05), (15,12,8.1), stone)
-    sphere("Monument dome", (x,y,10.15), (5.2,5.2,4.5), stone)
+    sphere("Monument dome", (x,y,10.15), (5.15,5.15,4.55), stone, segments=64)
+    sphere("Monument finial", (x,y,14.72), (.10,.10,.48), warm)
     arch = [(x-2.35,y-6.012,2.28), (x+2.35,y-6.012,2.28)]
     arch.extend((x+2.35*math.cos(t*math.pi/24), y-6.012,
                  6.65+2.65*math.sin(t*math.pi/24)) for t in range(25))
     mesh_object("Inset arched entrance", arch, [tuple(range(len(arch)))], [shadow])
     box("Amber door panels", (x,y-6.04,3.7), (2.15,.04,2.8), warm)
+    for column in range(-4,5):
+        box("Door grille vertical", (x+.22*column,y-6.07,3.7), (.026,.038,2.8), shadow)
+    for row in range(-5,6):
+        box("Door grille horizontal", (x,y-6.07,3.7+.22*row), (2.15,.038,.026), shadow)
     verts, faces, ids = [], [], []
     for i in range(-14,15):
         append_box(verts, faces, ids, (x+i,y-10.8,1.29), (.22,.22,.09))
@@ -313,14 +403,26 @@ def make_ocean():
                                 (5000,5000,-.12), (-5000,5000,-.12)],
                 [(0,1,2,3)], [water])
 
-    foam = material("Coastal surf", (.13,.29,.31), roughness=.65)
+    foam = material("Coastal surf", (.12,.22,.24), roughness=.72)
+    nodes, links = foam.node_tree.nodes, foam.node_tree.links
+    surf_noise = nodes.new("ShaderNodeTexNoise")
+    surf_noise.inputs["Scale"].default_value = 1.9
+    surf_noise.inputs["Detail"].default_value = 3.7
+    links.new(nodes.new("ShaderNodeTexCoord").outputs["Object"], surf_noise.inputs["Vector"])
+    surf_color = nodes.new("ShaderNodeValToRGB")
+    surf_color.color_ramp.elements[0].position = .36
+    surf_color.color_ramp.elements[0].color = (.014,.064,.092,1)
+    surf_color.color_ramp.elements[1].position = .74
+    surf_color.color_ramp.elements[1].color = (.33,.44,.46,1)
+    links.new(surf_noise.outputs["Fac"], surf_color.inputs[0])
+    links.new(surf_color.outputs[0], nodes.get("Principled BSDF").inputs["Base Color"])
     verts, faces = [], []
     for band in range(3):
         offset = len(verts)
         for i in range(181):
             x = -360 + i*4
-            y = 8.1 - band*2.35 + .58*math.sin(x*.077+band) + .25*math.sin(x*.19)
-            width = .4 + .27*math.sin(x*.13+band)**2
+            y = 8.1 - band*1.85 + 1.13*math.sin(x*.051+band*.4) + .35*math.sin(x*.19)
+            width = .13 + (.68-band*.14)*math.sin(x*.12+band)**2
             verts.extend(((x,y-width,.012), (x,y+width,.012)))
             if i:
                 k = offset + i*2
@@ -341,24 +443,33 @@ def make_sky(scene):
     links.new(separate.outputs["Z"], height.inputs[0])
     gradient = nodes.new("ShaderNodeValToRGB")
     ramp = gradient.color_ramp
-    ramp.elements[0].color = (.61,.27,.125,1)
+    ramp.elements[0].color = (.95,.39,.125,1)
     ramp.elements[1].position = .62
-    ramp.elements[1].color = (.044,.11,.24,1)
+    ramp.elements[1].color = (.03,.085,.19,1)
     ramp.elements.new(.17).color = (.26,.25,.30,1)
     links.new(height.outputs[0], gradient.inputs[0])
+    stretch = nodes.new("ShaderNodeVectorMath")
+    stretch.operation = "MULTIPLY"
+    stretch.inputs[1].default_value = (1,1,2.6)
+    links.new(coords.outputs["Normal"], stretch.inputs[0])
     noise = nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 6.8
-    noise.inputs["Detail"].default_value = 4.2
-    links.new(coords.outputs["Normal"], noise.inputs["Vector"])
+    noise.inputs["Scale"].default_value = 7.2
+    noise.inputs["Detail"].default_value = 4.5
+    noise.inputs["Roughness"].default_value = .62
+    noise.inputs["Distortion"].default_value = .45
+    links.new(stretch.outputs["Vector"], noise.inputs["Vector"])
     clouds = nodes.new("ShaderNodeValToRGB")
-    clouds.color_ramp.elements[0].position = .47
-    clouds.color_ramp.elements[1].position = .70
-    clouds.color_ramp.elements[1].color = (.69,.69,.69,1)
+    clouds.color_ramp.elements[0].position = .38
+    clouds.color_ramp.elements[0].color = (.019,.039,.105,1)
+    clouds.color_ramp.elements[1].position = .67
+    clouds.color_ramp.elements[1].color = (.86,.43,.24,1)
+    clouds.color_ramp.elements.new(.49).color = (.12,.107,.146,1)
+    clouds.color_ramp.elements.new(.58).color = (.51,.218,.156,1)
     links.new(noise.outputs["Fac"], clouds.inputs[0])
     mix = nodes.new("ShaderNodeMixRGB")
-    mix.inputs[2].default_value = (.50,.33,.33,1)
-    links.new(clouds.outputs["Color"], mix.inputs[0])
+    mix.inputs[0].default_value = .71
     links.new(gradient.outputs["Color"], mix.inputs[1])
+    links.new(clouds.outputs["Color"], mix.inputs[2])
     bg = nodes.get("Background")
     bg.inputs["Strength"].default_value = .85
     links.new(mix.outputs[0], bg.inputs["Color"])
@@ -366,8 +477,8 @@ def make_sky(scene):
     sun_disc = material("Sun disc", (1,.48,.12), glow=9)
     sphere("Sun on distant horizon", (560,255,105), (10,10,10), sun_disc)
     for name, kind, position, target, color, energy, size in [
-        ("Warm low sun","SUN",(50,-28,31),(0,0,0),(1,.68,.43),2.4,.085),
-        ("Cool sky fill","SUN",(-30,10,27),(0,0,0),(.46,.65,1),1.05,.2),
+        ("Warm low sun","SUN",(50,-28,31),(0,0,0),(1,.68,.43),3.0,.105),
+        ("Cool sky fill","SUN",(-30,10,27),(0,0,0),(.46,.65,1),.69,.2),
         ("Monument floodlight","AREA",(72,15,8),(72,34,8),(1,.65,.32),4200,10),
     ]:
         light = bpy.data.lights.new(name, kind)
@@ -397,12 +508,12 @@ def flight(t):
 def animate(scene, jet, shot_seconds):
     # Per-shot local camera offsets, horizontal lens in mm, and look-ahead.
     shots = [
-        ("01 • Over the coast", (8,-22,4), (6,-19,2.6), 47, (1.7,0,0)),
-        ("02 • Rear aerial", (-15,-14,11), (-18,-9,14), 40, (2.9,0,-2.6)),
-        ("03 • Wing and city", (2,-10,2.4), (1,-11,3.0), 24, (10,9,-8)),
-        ("04 • Monument flyby", (0,0,0), (0,0,0), 38, (0,0,0)),
-        ("05 • Sunset banking shot", (3,22,5), (-11,21,11), 51, (1,0,0)),
-        ("06 • Climb into the sunset", (-24,-13,7), (-55,-17,13), 47, (9,0,3)),
+        ("01 • Over the coast", (8,-28,3), (6,-25,2), 47, (1.1,0,.25)),
+        ("02 • Rear aerial", (-18,-17,12), (-21,-12,15), 39, (2.1,0,-1.8)),
+        ("03 • Wing and city", (1,-11,2.8), (-.8,-11.5,3.5), 28, (6.5,7,-5)),
+        ("04 • Monument flyby", (0,0,0), (0,0,0), 42, (0,0,0)),
+        ("05 • Sunset banking shot", (2,29,6), (-11,27,10), 52, (1,0,.3)),
+        ("06 • Climb into the sunset", (-24,-16,4), (-51,-19,6), 46, (9,0,5)),
     ]
     total = FPS * sum(shot_seconds)
     scene.frame_start, scene.frame_end = 1, total
@@ -418,14 +529,16 @@ def animate(scene, jet, shot_seconds):
         length = FPS * shot_seconds[i]
         previous = None
         for shot_frame in range(length):
-            t = (frame - 1) / (total - 1)
-            u = shot_frame / max(1,length - 1)
+            full_length = SHOT_SECONDS[i] * FPS
+            sampled_frame = (full_length - length) // 2 + shot_frame
+            t = (sum(SHOT_SECONDS[:i])*FPS + sampled_frame) / (sum(SHOT_SECONDS)*FPS - 1)
+            u = sampled_frame / (full_length - 1)
             position, attitude = flight(t)
             jet.location, jet.rotation_euler = position, attitude
             jet.keyframe_insert("location", frame=frame)
             jet.keyframe_insert("rotation_euler", frame=frame)
             if i == 3:
-                camera.location = Vector((44,2,16)).lerp(Vector((62,4,11)), u)
+                camera.location = Vector((47,-6,14)).lerp(Vector((66,-4,10)), u)
                 focus = Vector((72,34,7.1))
             else:
                 matrix = Euler((0,0,attitude.z),"XYZ").to_matrix()
@@ -444,10 +557,47 @@ def animate(scene, jet, shot_seconds):
             scene.camera = camera
 
 
+def finish_image(scene):
+    scene.render.use_motion_blur = True
+    scene.render.motion_blur_shutter = .36
+    scene.use_nodes = True
+    tree = scene.node_tree
+    layers = tree.nodes.get("Render Layers")
+    output = tree.nodes.get("Composite")
+    scene.view_layers[0].use_pass_z = True
+    distance = tree.nodes.new("CompositorNodeMapRange")
+    distance.use_clamp = True
+    distance.inputs[1].default_value = 32
+    distance.inputs[2].default_value = 210
+    distance.inputs[3].default_value = 0
+    distance.inputs[4].default_value = .51
+    tree.links.new(layers.outputs["Depth"], distance.inputs[0])
+    sky_mask = tree.nodes.new("CompositorNodeMath")
+    sky_mask.operation = "LESS_THAN"
+    sky_mask.inputs[1].default_value = 1790
+    tree.links.new(layers.outputs["Depth"], sky_mask.inputs[0])
+    haze_strength = tree.nodes.new("CompositorNodeMath")
+    haze_strength.operation = "MULTIPLY"
+    tree.links.new(distance.outputs[0], haze_strength.inputs[0])
+    tree.links.new(sky_mask.outputs[0], haze_strength.inputs[1])
+    haze = tree.nodes.new("CompositorNodeMixRGB")
+    haze.inputs[2].default_value = (.16,.185,.235,1)
+    tree.links.new(haze_strength.outputs[0], haze.inputs[0])
+    tree.links.new(layers.outputs["Image"], haze.inputs[1])
+    glare = tree.nodes.new("CompositorNodeGlare")
+    glare.glare_type = "FOG_GLOW"
+    glare.quality = "MEDIUM"
+    glare.threshold = 2.2
+    glare.size = 7
+    glare.mix = -.82
+    tree.links.new(haze.outputs[0], glare.inputs["Image"])
+    tree.links.new(glare.outputs["Image"], output.inputs["Image"])
+
+
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path.home() / "Karachi_Sky_Render")
-    parser.add_argument("--preview", action="store_true", help="12 seconds at 640×360")
+    parser.add_argument("--preview", action="store_true", help="12 seconds at 960×540")
     parser.add_argument("--render", action="store_true", help="render the full animation to MP4")
     parser.add_argument("--still", type=int, help="render a single frame to PNG")
     parser.add_argument("--engine", choices=("eevee","cycles"), default="eevee")
@@ -462,14 +612,17 @@ def main():
     scene = bpy.data.scenes.new("Karachi Sky")
     bpy.context.window.scene = scene
     scene.render.engine = "CYCLES" if args.engine == "cycles" else "BLENDER_EEVEE_NEXT"
-    scene.render.resolution_x = 640 if args.preview else 1280
-    scene.render.resolution_y = 360 if args.preview else 720
+    scene.render.resolution_x = 960 if args.preview else 1280
+    scene.render.resolution_y = 540 if args.preview else 720
     scene.render.resolution_percentage = 100
     scene.render.fps = FPS
     scene.view_settings.view_transform = "AgX"
-    scene.cycles.samples = 8 if args.preview else 24
-    scene.cycles.use_denoising = False
-    scene.eevee.taa_render_samples = 12 if args.preview else 48
+    denoise = bool(getattr(_cycles, "with_openimagedenoise", False))
+    scene.cycles.use_denoising = denoise
+    scene.cycles.adaptive_threshold = .055 if args.preview else .032
+    scene.cycles.samples = (24 if args.preview else 48) if denoise else (64 if args.preview else 96)
+    scene.eevee.taa_render_samples = 16 if args.preview else 48
+    finish_image(scene)
 
     make_ocean()
     make_city()
@@ -481,11 +634,11 @@ def main():
 
     output = args.output.expanduser().resolve()
     output.mkdir(exist_ok=True, parents=True)
-    prefix = "Karachi_Sky_Preview" if args.preview else "Karachi_Sky"
+    prefix = "Karachi_Sky_V2_Preview" if args.preview else "Karachi_Sky_V2"
     scene.render.image_settings.file_format = "FFMPEG"
     scene.render.ffmpeg.format = "MPEG4"
     scene.render.ffmpeg.codec = "H264"
-    scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
+    scene.render.ffmpeg.constant_rate_factor = "HIGH"
     scene.render.filepath = str(output / prefix)
     project = output / f"{prefix}.blend"
     bpy.ops.wm.save_as_mainfile(filepath=str(project), copy=True)
