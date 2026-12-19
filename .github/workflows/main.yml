@@ -24,11 +24,24 @@ jobs:
 
       - name: Download Blender 4.3.2
         run: |
-          curl --fail --location --retry 3 \
-            https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz \
-            --output "$RUNNER_TEMP/blender.tar.xz"
+          file=blender-4.3.2-linux-x64.tar.xz
+          ok=0
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            echo "Trying $base"
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" \
+                 "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then
+              ok=1; break
+            fi
+          done
+          [ "$ok" = 1 ] || { echo "All download mirrors failed"; exit 1; }
           mkdir -p "$RUNNER_TEMP/blender"
           tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+          "$RUNNER_TEMP/blender/blender" --version
 
       - name: Render the video
         env:
