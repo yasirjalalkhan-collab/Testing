@@ -1,0 +1,229 @@
+name: Render Karachi Sky V3
+
+# test    = six stills at full size (one per shot) to check the look and the time per frame
+# preview = whole video at 540x960, fewer samples
+# full    = whole video at 1080x1920
+# Results are pushed to the branch v3-out (overwritten each run) and kept as an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test, preview or full"
+        type: choice
+        default: test
+        options: [test, preview, full]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: karachi-sky-v3
+  cancel-in-progress: false
+
+env:
+  BLENDER_VERSION: "4.3.2"
+  TOTAL_FRAMES: "528"
+  # around Mazar-e-Quaid, Karachi
+  LAT: "24.8753"
+  LON: "67.0408"
+  BBOX: "67.0185,24.8550,67.0631,24.8956"
+
+jobs:
+  city:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      chunks: ${{ steps.plan.outputs.chunks }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Plan render chunks
+        id: plan
+        run: |
+          case "${{ inputs.mode }}" in
+            test)    n=1 ;;
+            preview) n=8 ;;
+            full)    n=24 ;;
+          esac
+          echo "chunks=$(python3 -c "import json;print(json.dumps(list(range($n))))")" >> "$GITHUB_OUTPUT"
+
+      - name: Map tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages pmtiles mapbox-vector-tile shapely
+          mkdir -p /tmp/pmt
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --dir /tmp/pmt
+          tar -xzf /tmp/pmt/*.tar.gz -C /tmp/pmt
+          sudo install /tmp/pmt/pmtiles /usr/local/bin/pmtiles
+          pmtiles version || true
+
+      - name: Cut buildings and roads from OpenStreetMap
+        run: |
+          set +e
+          SRC=""
+          for i in $(seq 1 14); do
+            d=$(date -u -d "$i days ago" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then
+              SRC="https://build.protomaps.com/$d.pmtiles"; break
+            fi
+          done
+          echo "Basemap: ${SRC:-none}"
+          if [ -n "$SRC" ]; then
+            pmtiles extract "$SRC" area.pmtiles --bbox="$BBOX" --minzoom=15 --maxzoom=15 \
+              || pmtiles extract "$SRC" area.pmtiles --bbox="$BBOX" --maxzoom=15
+            ls -la area.pmtiles
+            python3 karachi_sky_v3/fetch_city.py area.pmtiles city.json --lat "$LAT" --lon "$LON" --radius 2200
+          fi
+          [ -s city.json ] || echo '{"ok":false,"buildings":[],"roads":[]}' > city.json
+          python3 -c "import json;c=json.load(open('city.json'));print('city ok:',c['ok'],len(c['buildings']),'buildings',len(c['roads']),'roads')"
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: city
+          path: city.json
+          retention-days: 3
+
+  render:
+    needs: city
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: ${{ fromJSON(needs.city.outputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: city
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender.tar.xz
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          file=blender-$BLENDER_VERSION-linux-x64.tar.xz
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            echo "Trying $base"
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" \
+                 "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then
+              exit 0
+            fi
+          done
+          echo "All download mirrors failed"; exit 1
+
+      - name: Unpack Blender
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+          "$RUNNER_TEMP/blender/blender" --version | head -1
+
+      - name: Render
+        env:
+          MODE: ${{ inputs.mode }}
+          CHUNK: ${{ matrix.chunk }}
+          CHUNKS: ${{ needs.city.outputs.chunks }}
+        run: |
+          n=$(python3 -c "import json,os;print(len(json.loads(os.environ['CHUNKS'])))")
+          args=(--city city.json --output out --mode "$MODE")
+          if [ "$MODE" != "test" ]; then
+            first=$(( CHUNK * TOTAL_FRAMES / n + 1 ))
+            last=$(( (CHUNK + 1) * TOTAL_FRAMES / n ))
+            args+=(--frames "$first" "$last")
+            echo "Frames $first-$last"
+          fi
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 \
+            --python karachi_sky_v3/karachi_sky_v3.py -- "${args[@]}" 2>&1 \
+            | grep -v -E "^Fra:|Remaining|Synchronizing|Updating" || true
+          ls out | head
+          test -n "$(ls out)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.chunk }}
+          path: out/
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: [city, render]
+    if: always() && needs.city.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: city
+
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+
+      - name: Build the video or the still sheet
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          mkdir -p result
+          ls frames | head; ls frames | wc -l
+          if [ "$MODE" = "test" ]; then
+            for f in frames/test_*.png; do
+              ffmpeg -v error -y -i "$f" -q:v 3 "result/$(basename "${f%.png}").jpg"
+            done
+            exit 0
+          fi
+          ok=$(python3 -c "import json;print(json.load(open('city.json')).get('ok'))")
+          vf="null"
+          if [ "$ok" = "True" ]; then
+            font=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+            vf="drawtext=fontfile=$font:text='Map data © OpenStreetMap contributors':fontcolor=white@0.85:fontsize=h/70:x=w*0.04:y=h-h/22:enable='gte(t,17.5)'"
+          fi
+          ffmpeg -v error -y -framerate 24 -start_number 1 -i frames/f_%04d.png \
+            -vf "$vf" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -movflags +faststart \
+            "result/karachi-sky-v3-$MODE.mp4"
+          ffprobe -v error -show_entries format=duration:stream=width,height,nb_frames -of compact "result/karachi-sky-v3-$MODE.mp4"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karachi-sky-v3-${{ inputs.mode }}
+          path: result/
+          retention-days: 7
+
+      - name: Push result to branch v3-out
+        run: |
+          cp -r result /tmp/result
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan v3-out-new
+          git rm -rf -q .
+          rm -rf frames city.json
+          cp /tmp/result/* .
+          printf 'Output of the Render Karachi Sky V3 workflow (%s, run %s).\n' "${{ inputs.mode }}" "${{ github.run_id }}" > README.md
+          git add -A
+          git commit -q -m "Karachi Sky V3 ${{ inputs.mode }} output (run ${{ github.run_id }})"
+          git push -f origin HEAD:v3-out
