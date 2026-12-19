@@ -463,7 +463,10 @@ def road_material(name, glow):
     lane = math_node(t, "GREATER_THAN", sep.outputs["Y"], 0.5)          # which side of the road
     stripe = math_node(t, "FRACT", math_node(t, "ADD", math_node(t, "DIVIDE", sep.outputs["X"], 23.0),
                                              math_node(t, "MULTIPLY", lane, 0.37)))
-    car = math_node(t, "LESS_THAN", stripe, 0.12)
+    lane_pos = math_node(t, "ABSOLUTE", math_node(t, "SUBTRACT",
+                         math_node(t, "ABSOLUTE", math_node(t, "SUBTRACT", sep.outputs["Y"], 0.5)), 0.24))
+    in_lane = math_node(t, "LESS_THAN", lane_pos, 0.06)
+    car = math_node(t, "MULTIPLY", math_node(t, "LESS_THAN", stripe, 0.05), in_lane)
     edge = math_node(t, "ABSOLUTE", math_node(t, "SUBTRACT", sep.outputs["Y"], 0.5))
     edge_glow = math_node(t, "POWER", math_node(t, "MULTIPLY", edge, 2.0), 3.0)
     colour = node(t, "ShaderNodeMix", data_type="RGBA")
@@ -475,8 +478,8 @@ def road_material(name, glow):
     amber.inputs["A"].default_value = (1.0, 0.42, 0.10, 1)
     t.links.new(colour.outputs["Result"], amber.inputs["B"])
     t.links.new(amber.outputs["Result"], bsdf.inputs["Emission Color"])
-    strength = math_node(t, "ADD", math_node(t, "MULTIPLY", edge_glow, glow),
-                         math_node(t, "MULTIPLY", car, glow * 4.0))
+    strength = math_node(t, "ADD", math_node(t, "MULTIPLY", edge_glow, glow * 0.45),
+                         math_node(t, "MULTIPLY", car, glow * 2.2))
     t.links.new(strength, bsdf.inputs["Emission Strength"])
     return mat
 
@@ -513,10 +516,86 @@ def ring_area(points):
     return 0.5 * sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]))
 
 
-def make_city_from_data(city, keep_clear):
+ROAD_HALF = {"highway": 8.0, "major_road": 5.5, "minor_road": 3.25}
+
+
+def fill_gaps(city, keep_clear, radius=2150.0, cell=4.0):
+    """OpenStreetMap misses many Karachi buildings. Line every street with plausible
+    plots wherever the map shows neither a building nor a road."""
+    rnd = random.Random(11)
+    taken = set()
+
+    def mark_box(x0, y0, x1, y1):
+        for i in range(int(math.floor(x0 / cell)), int(math.floor(x1 / cell)) + 1):
+            for j in range(int(math.floor(y0 / cell)), int(math.floor(y1 / cell)) + 1):
+                taken.add((i, j))
+
+    for b in city["buildings"]:
+        xs = [p[0] for p in b["p"]]
+        ys = [p[1] for p in b["p"]]
+        mark_box(min(xs), min(ys), max(xs), max(ys))
+    for road in city["roads"]:
+        half = ROAD_HALF[road["k"]] + 1.5
+        pts = road["l"]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            n = max(1, int(math.hypot(x1 - x0, y1 - y0) / (cell * 0.7)))
+            for k in range(n + 1):
+                x = x0 + (x1 - x0) * k / n
+                y = y0 + (y1 - y0) * k / n
+                mark_box(x - half, y - half, x + half, y + half)
+
+    def free(corners):
+        xs = [c[0] for c in corners]
+        ys = [c[1] for c in corners]
+        cells = []
+        for i in range(int(math.floor(min(xs) / cell)), int(math.floor(max(xs) / cell)) + 1):
+            for j in range(int(math.floor(min(ys) / cell)), int(math.floor(max(ys) / cell)) + 1):
+                if (i, j) in taken:
+                    return None
+                cells.append((i, j))
+        return cells
+
+    added = []
+    for road in city["roads"]:
+        half = ROAD_HALF[road["k"]]
+        pts = road["l"]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            seg = math.hypot(x1 - x0, y1 - y0)
+            if seg < 8:
+                continue
+            dx, dy = (x1 - x0) / seg, (y1 - y0) / seg
+            nx, ny = -dy, dx
+            for side, row in ((-1, 0), (1, 0), (-1, 1), (1, 1), (-1, 2), (1, 2)):
+                pos = rnd.uniform(0, 4)
+                while pos < seg - 6:
+                    front = rnd.uniform(9, 17)
+                    depth = rnd.uniform(11, 17)
+                    gap = rnd.uniform(0.6, 2.5)
+                    if pos + front > seg:
+                        break
+                    off = half + 2.5 + row * 19.0
+                    cx, cy = x0 + dx * pos, y0 + dy * pos
+                    corners = []
+                    for a, d in ((0, off), (front, off), (front, off + depth), (0, off + depth)):
+                        corners.append((cx + dx * a + side * nx * d, cy + dy * a + side * ny * d))
+                    mx = sum(c[0] for c in corners) / 4
+                    my = sum(c[1] for c in corners) / 4
+                    r2 = mx * mx + my * my
+                    if keep_clear ** 2 < r2 < radius ** 2 and rnd.random() > 0.06:
+                        cells = free(corners)
+                        if cells:
+                            taken.update(cells)
+                            added.append({"p": [list(c) for c in corners]})
+                    pos += front + gap
+    print(f"Filled gaps with {len(added)} street-front buildings")
+    return added
+
+
+def make_city_from_data(city, keep_clear, fill=True):
     rnd = random.Random(7)
     verts, faces, ids = [], [], []
-    for b in city["buildings"]:
+    extra = fill_gaps(city, keep_clear) if fill else []
+    for b in city["buildings"] + extra:
         pts = [tuple(p) for p in b["p"]]
         cx = sum(p[0] for p in pts) / len(pts)
         cy = sum(p[1] for p in pts) / len(pts)
@@ -544,7 +623,7 @@ def make_city_from_data(city, keep_clear):
 
 def make_roads(roads):
     widths = {"highway": 16.0, "major_road": 11.0, "minor_road": 6.5}
-    glow = {"highway": 2.2, "major_road": 1.6, "minor_road": 0.35}
+    glow = {"highway": 2.0, "major_road": 1.4, "minor_road": 0.0}
     mats = {k: road_material(f"Road • {k}", g) for k, g in glow.items()}
     order = list(mats)
     verts, faces, ids, uvs = [], [], [], []
@@ -603,7 +682,7 @@ def make_procedural_city(keep_clear):
         c = g * 62.0 + 31.0
         roads.append({"k": kind, "l": [[-2150, c], [2150, c]]})
         roads.append({"k": kind, "l": [[c, -2150], [c, 2150]]})
-    make_city_from_data({"buildings": buildings, "roads": roads}, keep_clear)
+    make_city_from_data({"buildings": buildings, "roads": roads}, keep_clear, fill=False)
 
 
 def make_ground():
@@ -747,8 +826,8 @@ def shot_rig(name, u, seconds):
         bank = 0.10 + 0.04 * math.sin(t * 0.8)
         rot = Euler((bank, -0.03, yaw), "XYZ")
         cam_local = Vector((6 - 4 * u, -36, 5.5)) + shake * 0.15
-        target_local = Vector((0.6, 0, -1.5))
-        lens, fstop, up_local = 44, 4.0, Vector((0, 0, 1))
+        target_local = Vector((-0.4, 0, -1.5))
+        lens, fstop, up_local = 38, 4.0, Vector((0, 0, 1))
     elif name == "chase":
         yaw = math.radians(115)
         p = Vector((300, -750, CITY_ALT + 10)) + heading_frame(yaw) * SPEED * t

@@ -192,6 +192,7 @@ jobs:
           mkdir -p result
           ls frames | head; ls frames | wc -l
           if [ "$MODE" = "test" ]; then
+            cp city.json result/
             for f in frames/test_*.png; do
               ffmpeg -v error -y -i "$f" -q:v 3 "result/$(basename "${f%.png}").jpg"
             done
