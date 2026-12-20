@@ -671,12 +671,12 @@ def ground_material():
     vor = nd(t, "ShaderNodeTexVoronoi")
     vor.inputs["Scale"].default_value = 0.05
     t.links.new(geo.outputs["Position"], vor.inputs["Vector"])
-    dots = mth(t, "LESS_THAN", vor.outputs["Distance"], 0.09)
+    dots = mth(t, "LESS_THAN", vor.outputs["Distance"], 0.06)
     dense = nd(t, "ShaderNodeTexNoise")
     dense.inputs["Scale"].default_value = 0.0006
     t.links.new(geo.outputs["Position"], dense.inputs["Vector"])
-    mask = mth(t, "GREATER_THAN", dense.outputs["Fac"], 0.36)
-    t.links.new(mth(t, "MULTIPLY", mth(t, "MULTIPLY", dots, mask), 5.0), bsdf.inputs["Emission Strength"])
+    mask = mth(t, "GREATER_THAN", dense.outputs["Fac"], 0.45)
+    t.links.new(mth(t, "MULTIPLY", mth(t, "MULTIPLY", dots, mask), 2.5), bsdf.inputs["Emission Strength"])
     bsdf.inputs["Emission Color"].default_value = (1.0, 0.62, 0.3, 1)
     return mat
 
@@ -1173,12 +1173,12 @@ def cloud_layer_material(name, seed, threshold, glow):
     geo = nd(t, "ShaderNodeNewGeometry")
     shift = nd(t, "ShaderNodeVectorMath", operation="ADD")
     t.links.new(geo.outputs["Position"], shift.inputs[0])
-    shift.inputs[1].default_value = tuple(SUN_XY * 45.0)
+    shift.inputs[1].default_value = tuple(SUN_XY * 22.0)
 
     def fbm(vec):
         n = nd(t, "ShaderNodeTexNoise", noise_dimensions="4D")
         n.inputs["W"].default_value = seed
-        n.inputs["Scale"].default_value = 0.0019
+        n.inputs["Scale"].default_value = 0.004
         n.inputs["Detail"].default_value = 9
         n.inputs["Roughness"].default_value = 0.6
         t.links.new(vec, n.inputs["Vector"])
@@ -1193,8 +1193,8 @@ def cloud_layer_material(name, seed, threshold, glow):
     t.links.new(here, body.inputs["Value"])
     lit = nd(t, "ShaderNodeMix", data_type="RGBA")
     t.links.new(shade, lit.inputs["Factor"])
-    lit.inputs["A"].default_value = (0.16, 0.17, 0.30, 1)       # blue-violet shadow
-    lit.inputs["B"].default_value = (1.00, 0.62, 0.47, 1)       # pink-peach sunlit tops
+    lit.inputs["A"].default_value = (0.10, 0.11, 0.24, 1)       # blue-violet shadow
+    lit.inputs["B"].default_value = (1.00, 0.55, 0.42, 1)       # pink-peach sunlit tops
     under = nd(t, "ShaderNodeMix", data_type="RGBA")             # seen from below: grey-blue bases
     t.links.new(geo.outputs["Backfacing"], under.inputs["Factor"])
     t.links.new(lit.outputs["Result"], under.inputs["A"])
@@ -1218,7 +1218,7 @@ def make_cloud_sea():
     layers = []
     s = 30000
     c = CLOUD_CENTRE
-    for k, (z, seed, thr, glow) in enumerate(zip(CLOUD_LAYERS, (1.3, 7.9, 4.4), (0.46, 0.50, 0.55), (1.1, 1.25, 1.4))):
+    for k, (z, seed, thr, glow) in enumerate(zip(CLOUD_LAYERS, (1.3, 7.9, 4.4), (0.46, 0.50, 0.55), (0.32, 0.36, 0.40))):
         mat = cloud_layer_material(f"Cloud sea {k}", seed, thr, glow)
         ob = mesh_object(f"Cloud sea {k}", [(c.x - s, c.y - s, z), (c.x + s, c.y - s, z),
                                             (c.x + s, c.y + s, z), (c.x - s, c.y + s, z)], [(0, 1, 2, 3)], [mat])
@@ -1270,9 +1270,9 @@ def rig(name, u, secs):
     if name == "above":
         yaw = SUN_HEADING + 0.25
         p = CLOUD_CENTRE + Vector((-1500, 800, 0)) + hdg(yaw) * 230 * t
-        p.z = 1872 + 60 * smooth(u)
+        p.z = 1985 + 25 * smooth(u)
         rot = Euler((0.10 * math.sin(t * .7), -0.05 * (1 - u), yaw), "XYZ")
-        cl, tl, lens, fs = Vector((-64 + 12 * u, -26, -3 + 3 * u)) + sh * .3, Vector((2, 0, 1)), 32, 2.8
+        cl, tl, lens, fs = Vector((-64 + 12 * u, -26, 16 - 4 * u)) + sh * .3, Vector((2, 0, -3)), 32, 4.0
     elif name == "sticker":
         yaw = math.pi / 2 + 0.05
         p = CLOUD_CENTRE + Vector((2500, -2000, 1905)) + hdg(yaw) * 230 * t
@@ -1591,7 +1591,6 @@ def main():
     finish(scene)
     clouds = make_cloud_sea()
     puffs, smoke_val = make_tyre_smoke()
-    streaks = make_streaks()
     jet, fans, gears, flaps, lamps, lmats = make_jet()
     starts, path = animate(scene, jet, fans, gears, flaps, lamps, lmats, strobe, clouds, sky, puffs, smoke_val)
     print(f"Scene built in {time.time() - t0:.1f}s, {scene.frame_end} frames")
