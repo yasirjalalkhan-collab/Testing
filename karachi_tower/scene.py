@@ -30,15 +30,15 @@ SHOTS = [("orbit", 10.0), ("dusk", 8.0), ("balcony", 8.0), ("fireworks", 10.0), 
 DOOR_FLOOR, DOOR_BAY = 7, 4     # the open balcony we fly into
 
 
-def wood_material(name, light=(0.42, 0.24, 0.12), dark=(0.16, 0.08, 0.035)):
+def wood_material(name, light=(0.42, 0.24, 0.12), dark=(0.16, 0.08, 0.035), grain=(1.0, 1.0, 9.0), scale=2.2):
     mat = material(name, light, roughness=0.42, coat=0.4)
     t = mat.node_tree
     tc = nd(t, "ShaderNodeTexCoord")
     mp = nd(t, "ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (1.0, 1.0, 9.0)
+    mp.inputs["Scale"].default_value = grain
     t.links.new(tc.outputs["Object"], mp.inputs["Vector"])
     wave = nd(t, "ShaderNodeTexWave", wave_type="RINGS")
-    wave.inputs["Scale"].default_value = 2.2
+    wave.inputs["Scale"].default_value = scale
     wave.inputs["Distortion"].default_value = 7
     wave.inputs["Detail"].default_value = 6
     t.links.new(mp.outputs["Vector"], wave.inputs["Vector"])
@@ -114,7 +114,7 @@ def make_room():
     z0 = DOOR_FLOOR * FH + 0.3
     x0 = -TW / 2 + 2.5 + DOOR_BAY * 5.0
     y0 = -TD / 2 + 0.3
-    floor = wood_material("Oak floor", (0.55, 0.38, 0.22), (0.30, 0.18, 0.09))
+    floor = wood_material("Oak floor", (0.50, 0.34, 0.20), (0.34, 0.21, 0.11), grain=(1.0, 12.0, 1.0), scale=14.0)
     plaster = material("Plaster", (0.82, 0.79, 0.73), roughness=0.85)
     fabric = material("Sofa fabric", (0.18, 0.22, 0.25), roughness=0.95)
     door = wood_material("Walnut door", (0.19, 0.095, 0.042), (0.065, 0.032, 0.014))
