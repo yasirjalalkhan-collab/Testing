@@ -526,15 +526,15 @@ def make_sticker(root):
     gold = material("Sticker gold", (0.95, 0.66, 0.22), 1.0, 0.25)
     letters = material("Sticker letters", (0.97, 0.97, 0.95), 0.0, 0.35, coat=0.6)
     phone = material("Sticker phone", (0.98, 0.74, 0.32), 0.6, 0.3, coat=0.6)
-    cx, cz, hw, hh = -4.05, 0.12, 1.75, 0.62
+    cx, cz, hw, hh = -4.30, 0.12, 2.10, 0.70
     fuselage = bpy.data.objects["Fuselage"]
     for side in (-1, 1):
         surface_patch(f"Sticker edge {side}", cx, cz, hw + 0.045, hh + 0.045, 0.22, side, 0.006, edge, root)
         surface_patch(f"Sticker {side}", cx, cz, hw, hh, 0.18, side, 0.010, face, root)
         for k, z in enumerate((cz + hh - 0.11, cz - hh + 0.11)):
             surface_patch(f"Sticker line {side}.{k}", cx, z, hw - 0.18, 0.012, 0.006, side, 0.013, gold, root, 64, 2)
-        for txt, size, z, mat in ((STICKER_WEBSITE, 0.40, cz + 0.12, letters),
-                                  (STICKER_PHONE, 0.27, cz - 0.30, phone)):
+        for txt, size, z, mat in ((STICKER_WEBSITE, 0.44, cz + 0.14, letters),
+                                  (STICKER_PHONE, 0.32, cz - 0.33, phone)):
             curve = bpy.data.curves.new(f"Sticker text {side} {txt}", "FONT")
             curve.body = txt
             curve.align_x = "CENTER"
@@ -664,31 +664,31 @@ def ground_material():
     n.inputs["Detail"].default_value = 8
     t.links.new(geo.outputs["Position"], n.inputs["Vector"])
     r = nd(t, "ShaderNodeValToRGB")
-    r.color_ramp.elements[0].color = (0.04, 0.04, 0.032, 1)
-    r.color_ramp.elements[1].color = (0.20, 0.17, 0.13, 1)
+    r.color_ramp.elements[0].color = (0.025, 0.025, 0.024, 1)
+    r.color_ramp.elements[1].color = (0.11, 0.10, 0.085, 1)
     t.links.new(n.outputs["Fac"], r.inputs[0])
     t.links.new(r.outputs["Color"], bsdf.inputs["Base Color"])
     vor = nd(t, "ShaderNodeTexVoronoi")
-    vor.inputs["Scale"].default_value = 0.035
+    vor.inputs["Scale"].default_value = 0.05
     t.links.new(geo.outputs["Position"], vor.inputs["Vector"])
     dots = mth(t, "LESS_THAN", vor.outputs["Distance"], 0.09)
     dense = nd(t, "ShaderNodeTexNoise")
     dense.inputs["Scale"].default_value = 0.0006
     t.links.new(geo.outputs["Position"], dense.inputs["Vector"])
-    mask = mth(t, "GREATER_THAN", dense.outputs["Fac"], 0.47)
-    t.links.new(mth(t, "MULTIPLY", mth(t, "MULTIPLY", dots, mask), 3.0), bsdf.inputs["Emission Strength"])
+    mask = mth(t, "GREATER_THAN", dense.outputs["Fac"], 0.36)
+    t.links.new(mth(t, "MULTIPLY", mth(t, "MULTIPLY", dots, mask), 5.0), bsdf.inputs["Emission Strength"])
     bsdf.inputs["Emission Color"].default_value = (1.0, 0.62, 0.3, 1)
     return mat
 
 
 def sea_material():
-    mat = material("Arabian Sea", (0.012, 0.045, 0.06), roughness=0.08)
+    mat = material("Arabian Sea", (0.01, 0.06, 0.075), roughness=0.04)
     t = mat.node_tree
     bsdf = t.nodes.get("Principled BSDF")
     bsdf.inputs["Specular IOR Level"].default_value = 0.6
     geo = nd(t, "ShaderNodeNewGeometry")
     wave = nd(t, "ShaderNodeTexWave", wave_type="BANDS", bands_direction="DIAGONAL")
-    wave.inputs["Scale"].default_value = 0.06
+    wave.inputs["Scale"].default_value = 0.012
     wave.inputs["Distortion"].default_value = 6
     wave.inputs["Detail"].default_value = 6
     t.links.new(geo.outputs["Position"], wave.inputs["Vector"])
@@ -698,7 +698,7 @@ def sea_material():
     t.links.new(geo.outputs["Position"], fine.inputs["Vector"])
     h = mth(t, "ADD", mth(t, "MULTIPLY", wave.outputs["Fac"], 0.6), fine.outputs["Fac"])
     bump = nd(t, "ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.35
+    bump.inputs["Strength"].default_value = 0.6
     bump.inputs["Distance"].default_value = 0.5
     t.links.new(h, bump.inputs["Height"])
     t.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
@@ -797,8 +797,7 @@ def fill_gaps(buildings, roads, zones, keep_clear, cell=4.0):
 def make_city(data, keep_clear):
     rnd = random.Random(7)
     zones = [tuple(v) for v in data.get("zones", {}).values()]
-    blds = [b for b in data["buildings"]
-            if not in_airfield(*b["p"][0]) or b.get("h")]
+    blds = list(data["buildings"])
     extra = fill_gaps(blds, data["roads"], zones, keep_clear) if zones else []
     verts, faces, ids = [], [], []
     for b in blds + extra:
@@ -1023,6 +1022,7 @@ def make_airport():
             tw = [a - left * 178, a - left * 202, b - left * 202, b - left * 178]
             mesh_object("Taxiway", [(v.x, v.y, 0.13) for v in tw], [(3, 2, 1, 0)], [apron])
     mesh_object("Airfield lights", verts, faces, lights, ids)
+    make_airport_buildings()
     # sequenced flashers on the approach lights
     fl_v, fl_f, fl_i = [], [], []
     a, b, _ = RWY["25L"]
@@ -1031,6 +1031,41 @@ def make_airport():
         add_box(fl_v, fl_f, fl_i, tuple(a - d * (30.0 * k) + Vector((0, 0, 0.6))), (0.6, 0.6, 0.6))
     flashers = mesh_object("Approach flashers", fl_v, fl_f, [strobe], fl_i)
     return strobe
+
+
+def make_airport_buildings():
+    """Terminal side of the field (north of the runways): tower, hangars, apron and flood lights."""
+    facade = bpy.data.materials.get("Facade") or facade_material()
+    metal = material("Hangar cladding", (0.55, 0.56, 0.57), 0.6, 0.45)
+    glass = material("Tower cab glass", (0.6, 0.8, 0.9), glow=3.0)
+    lamp = material("Apron flood", (1, .85, .6), glow=60)
+    apron = bpy.data.materials.get("Apron concrete")
+    a, b, _ = RWY["25R"]
+    d = (b - a).normalized()
+    left = Vector((-d.y, d.x, 0))      # north of the field
+    centre = a + (b - a) * 0.5
+    ap = [centre - d * 1300 + left * 260, centre + d * 900 + left * 260,
+          centre + d * 900 + left * 520, centre - d * 1300 + left * 520]
+    mesh_object("Apron", [(v.x, v.y, 0.13) for v in ap], [(0, 1, 2, 3)], [apron])
+    yaw = math.atan2(d.y, d.x)
+    v, f, i = [], [], []
+    for k in range(6):                                   # hangars
+        c = centre - d * (1100 - k * 120) + left * 610
+        add_box(v, f, i, (c.x, c.y, 11), (70, 55, 22))
+    mesh_object("Hangars", v, f, [metal], i)
+    tc = centre + d * 300 + left * 600
+    shaft = cylinder("Control tower", 5.0, 48, facade, None, 24)
+    shaft.location = (tc.x, tc.y, 24)
+    cab = cylinder("Tower cab", 8.5, 6, glass, None, 24)
+    cab.location = (tc.x, tc.y, 51)
+    roof = cylinder("Tower roof", 9.5, 1.2, metal, None, 24)
+    roof.location = (tc.x, tc.y, 54.6)
+    v, f, i = [], [], []
+    for k in range(12):                                  # apron flood-light masts
+        c = centre - d * (1250 - k * 190) + left * 270
+        add_box(v, f, i, (c.x, c.y, 15), (0.5, 0.5, 30), 0)
+        add_box(v, f, i, (c.x, c.y, 30.4), (3.0, 1.2, 0.8), 1)
+    mesh_object("Apron masts", v, f, [metal, lamp], i)
 
 
 # ---------------------------------------------------------------- sky, clouds, smoke
@@ -1072,16 +1107,16 @@ def make_clouds():
     t.links.new(tc.outputs["Object"], sp.inputs[0])
     # coverage map decides where clouds grow and how tall
     cov = nd(t, "ShaderNodeTexNoise")
-    cov.inputs["Scale"].default_value = 0.00045
+    cov.inputs["Scale"].default_value = 0.0007
     cov.inputs["Detail"].default_value = 2
     t.links.new(tc.outputs["Object"], cov.inputs["Vector"])
     covr = nd(t, "ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
-    covr.inputs["From Min"].default_value = 0.40
-    covr.inputs["From Max"].default_value = 0.62
+    covr.inputs["From Min"].default_value = 0.47
+    covr.inputs["From Max"].default_value = 0.60
     t.links.new(cov.outputs["Fac"], covr.inputs["Value"])
     # billows: inverted Worley at two sizes
     w1 = nd(t, "ShaderNodeTexVoronoi")
-    w1.inputs["Scale"].default_value = 0.0055
+    w1.inputs["Scale"].default_value = 0.0042
     t.links.new(tc.outputs["Object"], w1.inputs["Vector"])
     w2 = nd(t, "ShaderNodeTexVoronoi")
     w2.inputs["Scale"].default_value = 0.021
@@ -1101,7 +1136,7 @@ def make_clouds():
     base = mth(t, "MULTIPLY", h, 14.0, clamp=True)
     dens = mth(t, "MULTIPLY", mth(t, "MULTIPLY", mth(t, "SUBTRACT", shape, 0.62), 2.5, clamp=True), base)
     dens = mth(t, "MULTIPLY", dens, covr.outputs["Result"])
-    t.links.new(mth(t, "MULTIPLY", dens, 0.045), vol.inputs["Density"])
+    t.links.new(mth(t, "MULTIPLY", dens, 0.09), vol.inputs["Density"])
     mat.cycles.volume_step_rate = 2.0
     s = 12000
     c = CLOUD_CENTRE
@@ -1155,14 +1190,14 @@ def rig(name, u, secs):
         p = CLOUD_CENTRE + Vector((-1500, 800, 0)) + hdg(yaw) * 230 * t
         p.z = CLOUD_TOP - 160 + 230 * smooth(u * 1.1)
         rot = Euler((0.06 * math.sin(t * .7), -0.06 * (1 - u), yaw), "XYZ")
-        cl, tl, lens, fs = Vector((-95 + 20 * u, -38, -14 + 6 * u)) + sh * .4, Vector((6, 0, 1)), 45, 8.0
+        cl, tl, lens, fs = Vector((-62 + 14 * u, -26, -7 + 5 * u)) + sh * .3, Vector((4, 0, 1)), 40, 8.0
     elif name == "sticker":
         yaw = math.pi / 2 + 0.05
         p = CLOUD_CENTRE + Vector((2500, -2000, CLOUD_TOP + 110)) + hdg(yaw) * 230 * t
         rot = Euler((0.04 * math.sin(t * .9), -0.03, yaw), "XYZ")
-        cl = Vector((-6.5 + 6.0 * smooth(u), -24.0, 1.0)) + sh * .05
-        tl = Vector((-6.5 + 6.0 * smooth(u), 0, 0.15))
-        lens, fs = 38, 5.6
+        cl = Vector((-5.6 + 2.6 * smooth(u), -12.5, 0.8)) + sh * .03
+        tl = Vector((-5.0 + 1.4 * smooth(u), 0, 0.1))
+        lens, fs = 35, 5.6
     elif name == "engine":
         yaw = math.pi / 2 + 0.05
         p = CLOUD_CENTRE + Vector((2500, 800, CLOUD_TOP + 110)) + hdg(yaw) * 230 * t
@@ -1185,7 +1220,7 @@ def rig(name, u, secs):
         p = c + hdg(yaw) * 150 * (t - secs / 2)
         p.z = 420
         rot = Euler((-0.28 * math.sin(u * math.pi), 0.0, yaw + 0.25 * u), "XYZ")
-        cl, tl, lens, fs = Vector((-85, -60, -28)) + sh * .5, Vector((0, 0, 0)), 42, 11.0
+        cl, tl, lens, fs = Vector((-75, -50, 32)) + sh * .5, Vector((10, 0, -30)), 32, 11.0
     elif name == "city":
         yaw = math.radians(62)
         p = Vector((-420, -650, 300)) + hdg(yaw) * 150 * t
@@ -1194,11 +1229,11 @@ def rig(name, u, secs):
         r["up"] = "jet_forward"
     elif name == "mazar":
         yaw = math.radians(28)
-        p = Vector((-30, 30, 230)) + hdg(yaw) * 140 * (t - secs / 2)
+        p = Vector((-10, -70, 115)) + hdg(yaw) * 120 * (t - secs / 2)
         rot = Euler((0.06, -0.04, yaw), "XYZ")
         cam = Vector((-40, -165, 8)) + sh * .08
-        tgt = Vector((0, 0, 45)).lerp(p, 0.25 + 0.35 * u)
-        r.update(jet=p, rot=rot, cam=cam, target=tgt, lens=21, fstop=11.0, fixed=True, flap=0.3)
+        tgt = Vector((0, 0, 40)).lerp(p, 0.30 + 0.30 * u)
+        r.update(jet=p, rot=rot, cam=cam, target=tgt, lens=22, fstop=11.0, fixed=True, flap=0.3)
         return r
     elif name == "approach":
         s = 2300 - 70 * t
@@ -1486,7 +1521,7 @@ def main():
         names = a.only.split(",") if a.only else [s[0] for s in SHOTS]
         for nm in names:
             first, n = starts[nm]
-            f = first + int(n * (0.62 if nm == "touchdown" else 0.5))
+            f = first + int(n * (0.72 if nm == "touchdown" else 0.5))
             scene.frame_set(f)
             scene.render.filepath = str(out / f"design_{SHOTS.index(next(s for s in SHOTS if s[0] == nm)) + 1:02d}_{nm}.png")
             t1 = time.time()

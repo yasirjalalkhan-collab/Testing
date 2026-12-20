@@ -13,6 +13,10 @@ on:
         type: choice
         default: design
         options: [design, preview, full]
+      shots:
+        description: "design only: comma separated shots (empty = all ten)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -44,7 +48,11 @@ jobs:
           import json
           mode = "${{ inputs.mode }}"
           if mode == "design":
-              shots = ["above,sticker", "engine,descent", "coast,city", "mazar,approach", "touchdown,rollout"]
+              pick = [x for x in "${{ inputs.shots }}".split(",") if x.strip()]
+              if pick:
+                  shots = [",".join(pick[i:i + 2]) for i in range(0, len(pick), 2)]
+              else:
+                  shots = ["above,sticker", "engine,descent", "coast,city", "mazar,approach", "touchdown,rollout"]
               jobs = [{"id": i, "only": s} for i, s in enumerate(shots)]
           else:
               n = 16 if mode == "preview" else 24
