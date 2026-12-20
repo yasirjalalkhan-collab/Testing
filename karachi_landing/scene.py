@@ -1147,18 +1147,84 @@ def make_clouds():
 
 def make_streaks():
     """Glowing vapour droplets along the opening shot's path; motion blur turns them into streaks."""
-    mat = material("Vapour streak", (1.0, 0.85, 0.7), glow=6.0)
+    mat = material("Vapour streak", (1.0, 0.85, 0.7), glow=25.0)
     rnd = random.Random(5)
     v, f, i = [], [], []
     for k in range(140):
         u = rnd.random()
         r = rig("above", u, 6.0)
         m = r["rot"].to_matrix()
-        off = Vector((rnd.uniform(-120, 60), rnd.uniform(-45, -6), rnd.uniform(-10, 10)))
+        off = Vector((rnd.uniform(-140, 40), rnd.uniform(-34, -14), rnd.uniform(-6, 6)))
         p = r["jet"] + m @ off
-        add_box(v, f, i, tuple(p), (0.12, 0.12, 0.12))
+        add_box(v, f, i, tuple(p), (0.3, 0.3, 0.3))
     obj = mesh_object("Speed streaks", v, f, [mat], i)
     return obj
+
+
+def cloud_layer_material(name, seed, threshold, glow):
+    """A sea of soft cumulus painted on a plane: fractal noise for the shapes, a
+    sun-side emboss for lit tops and blue shadowed flanks, see-through between clouds."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat.blend_method = "BLEND"
+    t = mat.node_tree
+    out = t.nodes.get("Material Output")
+    t.nodes.remove(t.nodes.get("Principled BSDF"))
+    geo = nd(t, "ShaderNodeNewGeometry")
+    shift = nd(t, "ShaderNodeVectorMath", operation="ADD")
+    t.links.new(geo.outputs["Position"], shift.inputs[0])
+    shift.inputs[1].default_value = tuple(SUN_XY * 45.0)
+
+    def fbm(vec):
+        n = nd(t, "ShaderNodeTexNoise", noise_dimensions="4D")
+        n.inputs["W"].default_value = seed
+        n.inputs["Scale"].default_value = 0.0019
+        n.inputs["Detail"].default_value = 9
+        n.inputs["Roughness"].default_value = 0.6
+        t.links.new(vec, n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    here = fbm(geo.outputs["Position"])
+    sunward = fbm(shift.outputs[0])
+    shade = mth(t, "ADD", mth(t, "MULTIPLY", mth(t, "SUBTRACT", here, sunward), 9.0), 0.48, clamp=True)
+    body = nd(t, "ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+    body.inputs["From Min"].default_value = threshold
+    body.inputs["From Max"].default_value = threshold + 0.13
+    t.links.new(here, body.inputs["Value"])
+    lit = nd(t, "ShaderNodeMix", data_type="RGBA")
+    t.links.new(shade, lit.inputs["Factor"])
+    lit.inputs["A"].default_value = (0.16, 0.17, 0.30, 1)       # blue-violet shadow
+    lit.inputs["B"].default_value = (1.00, 0.62, 0.47, 1)       # pink-peach sunlit tops
+    under = nd(t, "ShaderNodeMix", data_type="RGBA")             # seen from below: grey-blue bases
+    t.links.new(geo.outputs["Backfacing"], under.inputs["Factor"])
+    t.links.new(lit.outputs["Result"], under.inputs["A"])
+    under.inputs["B"].default_value = (0.20, 0.21, 0.30, 1)
+    em = nd(t, "ShaderNodeEmission")
+    t.links.new(under.outputs["Result"], em.inputs["Color"])
+    em.inputs["Strength"].default_value = glow
+    clear = nd(t, "ShaderNodeBsdfTransparent")
+    mix = nd(t, "ShaderNodeMixShader")
+    t.links.new(body.outputs["Result"], mix.inputs[0])
+    t.links.new(clear.outputs[0], mix.inputs[1])
+    t.links.new(em.outputs[0], mix.inputs[2])
+    t.links.new(mix.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+CLOUD_LAYERS = (1720.0, 1790.0, 1860.0)
+
+
+def make_cloud_sea():
+    layers = []
+    s = 30000
+    c = CLOUD_CENTRE
+    for k, (z, seed, thr, glow) in enumerate(zip(CLOUD_LAYERS, (1.3, 7.9, 4.4), (0.46, 0.50, 0.55), (1.1, 1.25, 1.4))):
+        mat = cloud_layer_material(f"Cloud sea {k}", seed, thr, glow)
+        ob = mesh_object(f"Cloud sea {k}", [(c.x - s, c.y - s, z), (c.x + s, c.y - s, z),
+                                            (c.x + s, c.y + s, z), (c.x - s, c.y + s, z)], [(0, 1, 2, 3)], [mat])
+        ob.visible_shadow = False
+        layers.append(ob)
+    return layers
 
 
 def make_tyre_smoke():
@@ -1204,12 +1270,12 @@ def rig(name, u, secs):
     if name == "above":
         yaw = SUN_HEADING + 0.25
         p = CLOUD_CENTRE + Vector((-1500, 800, 0)) + hdg(yaw) * 230 * t
-        p.z = CLOUD_TOP - 120 + 110 * smooth(u)
+        p.z = 1872 + 60 * smooth(u)
         rot = Euler((0.10 * math.sin(t * .7), -0.05 * (1 - u), yaw), "XYZ")
         cl, tl, lens, fs = Vector((-64 + 12 * u, -26, -3 + 3 * u)) + sh * .3, Vector((2, 0, 1)), 32, 2.8
     elif name == "sticker":
         yaw = math.pi / 2 + 0.05
-        p = CLOUD_CENTRE + Vector((2500, -2000, CLOUD_TOP - 40)) + hdg(yaw) * 230 * t
+        p = CLOUD_CENTRE + Vector((2500, -2000, 1905)) + hdg(yaw) * 230 * t
         rot = Euler((0.04 * math.sin(t * .9), -0.03, yaw), "XYZ")
         cl = Vector((-5.6 + 2.6 * smooth(u), -12.5, 0.8)) + sh * .03
         tl = Vector((-5.0 + 1.4 * smooth(u), 0, 0.1))
@@ -1226,7 +1292,7 @@ def rig(name, u, secs):
     elif name == "descent":
         yaw = SUN_HEADING + 0.9
         p = CLOUD_CENTRE + Vector((0, 3500, 0)) + hdg(yaw) * 200 * t
-        p.z = CLOUD_BASE + 170 - 290 * u
+        p.z = 1905 - 290 * u
         rot = Euler((0.05, 0.09, yaw), "XYZ")
         cl, tl, lens, fs = Vector((-58, 16, 10)) + sh * .3, Vector((12, 0, -5)), 36, 8.0
     elif name == "coast":
@@ -1310,8 +1376,9 @@ def animate(scene, jet, fans, gears, flaps, lamps, light_mats, strobe, clouds, s
         scene.timeline_markers.new(name, frame=frame).camera = cam
         sky.sun_elevation = math.radians(elev)
         sky.keyframe_insert("sun_elevation", frame=frame)
-        clouds.hide_render = name not in ("above", "sticker", "engine", "descent")
-        clouds.keyframe_insert("hide_render", frame=frame)
+        for cl_obj in clouds:
+            cl_obj.hide_render = name not in ("above", "sticker", "engine", "descent")
+            cl_obj.keyframe_insert("hide_render", frame=frame)
         st_obj = bpy.data.objects.get("Speed streaks")
         if st_obj:
             st_obj.hide_render = name != "above"
@@ -1522,7 +1589,7 @@ def main():
     strobe = make_airport()
     sky = make_sky(scene)
     finish(scene)
-    clouds = make_clouds()
+    clouds = make_cloud_sea()
     puffs, smoke_val = make_tyre_smoke()
     streaks = make_streaks()
     jet, fans, gears, flaps, lamps, lmats = make_jet()
