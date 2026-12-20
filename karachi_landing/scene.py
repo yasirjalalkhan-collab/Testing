@@ -66,10 +66,10 @@ CLOUD_CENTRE = Vector((0.0, -4000.0, 0.0))
 
 # name, seconds, sun elevation (deg), throttle for the sound
 SHOTS = [
-    ("above", 6.0, 5.0, 0.85),
-    ("sticker", 5.0, 5.0, 0.85),
-    ("engine", 4.0, 5.0, 0.85),
-    ("descent", 6.0, 5.0, 0.55),
+    ("above", 6.0, 1.6, 0.85),
+    ("sticker", 5.0, 1.6, 0.85),
+    ("engine", 4.0, 1.6, 0.85),
+    ("descent", 6.0, 1.6, 0.55),
     ("coast", 6.0, 2.0, 0.55),
     ("city", 5.0, 1.6, 0.55),
     ("mazar", 5.0, 1.6, 0.55),
@@ -1099,7 +1099,7 @@ def make_clouds():
     out = t.nodes.get("Material Output")
     t.nodes.remove(t.nodes.get("Principled BSDF"))
     vol = t.nodes.new("ShaderNodeVolumePrincipled")
-    vol.inputs["Color"].default_value = (1, 0.98, 0.96, 1)
+    vol.inputs["Color"].default_value = (1, 0.97, 0.94, 1)
     vol.inputs["Anisotropy"].default_value = 0.6
     t.links.new(vol.outputs[0], out.inputs["Volume"])
     tc = nd(t, "ShaderNodeTexCoord")
@@ -1111,20 +1111,20 @@ def make_clouds():
     cov.inputs["Detail"].default_value = 2
     t.links.new(tc.outputs["Object"], cov.inputs["Vector"])
     covr = nd(t, "ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
-    covr.inputs["From Min"].default_value = 0.47
-    covr.inputs["From Max"].default_value = 0.60
+    covr.inputs["From Min"].default_value = 0.36
+    covr.inputs["From Max"].default_value = 0.56
     t.links.new(cov.outputs["Fac"], covr.inputs["Value"])
     # billows: inverted Worley at two sizes
     w1 = nd(t, "ShaderNodeTexVoronoi")
-    w1.inputs["Scale"].default_value = 0.0042
+    w1.inputs["Scale"].default_value = 0.0026
     t.links.new(tc.outputs["Object"], w1.inputs["Vector"])
     w2 = nd(t, "ShaderNodeTexVoronoi")
-    w2.inputs["Scale"].default_value = 0.021
+    w2.inputs["Scale"].default_value = 0.009
     t.links.new(tc.outputs["Object"], w2.inputs["Vector"])
     billow = mth(t, "ADD", mth(t, "MULTIPLY", mth(t, "SUBTRACT", 1.0, w1.outputs["Distance"]), 0.65),
                  mth(t, "MULTIPLY", mth(t, "SUBTRACT", 1.0, w2.outputs["Distance"]), 0.35))
     ero = nd(t, "ShaderNodeTexNoise")
-    ero.inputs["Scale"].default_value = 0.06
+    ero.inputs["Scale"].default_value = 0.02
     ero.inputs["Detail"].default_value = 6
     ero.inputs["Roughness"].default_value = 0.65
     t.links.new(tc.outputs["Object"], ero.inputs["Vector"])
@@ -1132,17 +1132,33 @@ def make_clouds():
     top = mth(t, "MULTIPLY", covr.outputs["Result"], 1.05)                       # local cloud-top height 0..1
     shape = mth(t, "SUBTRACT", mth(t, "ADD", mth(t, "MULTIPLY", billow, 0.9), mth(t, "MULTIPLY", top, 0.6)),
                 mth(t, "MULTIPLY", h, 1.25))
-    shape = mth(t, "SUBTRACT", shape, mth(t, "MULTIPLY", mth(t, "SUBTRACT", ero.outputs["Fac"], 0.5), 0.35))
+    shape = mth(t, "SUBTRACT", shape, mth(t, "MULTIPLY", mth(t, "SUBTRACT", ero.outputs["Fac"], 0.5), 0.15))
     base = mth(t, "MULTIPLY", h, 14.0, clamp=True)
     dens = mth(t, "MULTIPLY", mth(t, "MULTIPLY", mth(t, "SUBTRACT", shape, 0.62), 2.5, clamp=True), base)
     dens = mth(t, "MULTIPLY", dens, covr.outputs["Result"])
-    t.links.new(mth(t, "MULTIPLY", dens, 0.09), vol.inputs["Density"])
+    t.links.new(mth(t, "MULTIPLY", dens, 0.16), vol.inputs["Density"])
     mat.cycles.volume_step_rate = 2.0
     s = 12000
     c = CLOUD_CENTRE
     vs = [(c.x + x, c.y + y, z) for z in (CLOUD_BASE, CLOUD_TOP) for x, y in ((-s, -s), (s, -s), (s, s), (-s, s))]
     fs = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
     return mesh_object("Cloud layer", vs, fs, [mat])
+
+
+def make_streaks():
+    """Glowing vapour droplets along the opening shot's path; motion blur turns them into streaks."""
+    mat = material("Vapour streak", (1.0, 0.85, 0.7), glow=6.0)
+    rnd = random.Random(5)
+    v, f, i = [], [], []
+    for k in range(140):
+        u = rnd.random()
+        r = rig("above", u, 6.0)
+        m = r["rot"].to_matrix()
+        off = Vector((rnd.uniform(-120, 60), rnd.uniform(-45, -6), rnd.uniform(-10, 10)))
+        p = r["jet"] + m @ off
+        add_box(v, f, i, tuple(p), (0.12, 0.12, 0.12))
+    obj = mesh_object("Speed streaks", v, f, [mat], i)
+    return obj
 
 
 def make_tyre_smoke():
@@ -1188,16 +1204,16 @@ def rig(name, u, secs):
     if name == "above":
         yaw = SUN_HEADING + 0.25
         p = CLOUD_CENTRE + Vector((-1500, 800, 0)) + hdg(yaw) * 230 * t
-        p.z = CLOUD_TOP - 160 + 230 * smooth(u * 1.1)
-        rot = Euler((0.06 * math.sin(t * .7), -0.06 * (1 - u), yaw), "XYZ")
-        cl, tl, lens, fs = Vector((-62 + 14 * u, -26, -7 + 5 * u)) + sh * .3, Vector((4, 0, 1)), 40, 8.0
+        p.z = CLOUD_TOP - 120 + 110 * smooth(u)
+        rot = Euler((0.10 * math.sin(t * .7), -0.05 * (1 - u), yaw), "XYZ")
+        cl, tl, lens, fs = Vector((-64 + 12 * u, -26, -3 + 3 * u)) + sh * .3, Vector((2, 0, 1)), 32, 2.8
     elif name == "sticker":
         yaw = math.pi / 2 + 0.05
-        p = CLOUD_CENTRE + Vector((2500, -2000, CLOUD_TOP + 110)) + hdg(yaw) * 230 * t
+        p = CLOUD_CENTRE + Vector((2500, -2000, CLOUD_TOP - 40)) + hdg(yaw) * 230 * t
         rot = Euler((0.04 * math.sin(t * .9), -0.03, yaw), "XYZ")
         cl = Vector((-5.6 + 2.6 * smooth(u), -12.5, 0.8)) + sh * .03
         tl = Vector((-5.0 + 1.4 * smooth(u), 0, 0.1))
-        lens, fs = 35, 5.6
+        lens, fs = 35, 2.8
     elif name == "engine":
         yaw = math.pi / 2 + 0.05
         p = CLOUD_CENTRE + Vector((2500, 800, CLOUD_TOP + 110)) + hdg(yaw) * 230 * t
@@ -1296,6 +1312,10 @@ def animate(scene, jet, fans, gears, flaps, lamps, light_mats, strobe, clouds, s
         sky.keyframe_insert("sun_elevation", frame=frame)
         clouds.hide_render = name not in ("above", "sticker", "engine", "descent")
         clouds.keyframe_insert("hide_render", frame=frame)
+        st_obj = bpy.data.objects.get("Speed streaks")
+        if st_obj:
+            st_obj.hide_render = name != "above"
+            st_obj.keyframe_insert("hide_render", frame=frame)
         prev = None
         for i in range(n):
             u = i / max(1, n - 1)
@@ -1504,6 +1524,7 @@ def main():
     finish(scene)
     clouds = make_clouds()
     puffs, smoke_val = make_tyre_smoke()
+    streaks = make_streaks()
     jet, fans, gears, flaps, lamps, lmats = make_jet()
     starts, path = animate(scene, jet, fans, gears, flaps, lamps, lmats, strobe, clouds, sky, puffs, smoke_val)
     print(f"Scene built in {time.time() - t0:.1f}s, {scene.frame_end} frames")
