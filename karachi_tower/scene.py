@@ -68,10 +68,12 @@ def glass_material():
     on = mth(t, "LESS_THAN", wn.outputs["Value"], lit_value.outputs[0])
     warm = nd(t, "ShaderNodeMix", data_type="RGBA")
     t.links.new(wn.outputs["Color"], warm.inputs["Factor"])
-    warm.inputs["A"].default_value = (1.0, 0.62, 0.32, 1)
-    warm.inputs["B"].default_value = (1.0, 0.86, 0.66, 1)
+    warm.inputs["A"].default_value = (1.0, 0.48, 0.20, 1)
+    warm.inputs["B"].default_value = (1.0, 0.74, 0.44, 1)
     t.links.new(warm.outputs["Result"], bsdf.inputs["Emission Color"])
-    t.links.new(mth(t, "MULTIPLY", on, 3.5), bsdf.inputs["Emission Strength"])
+    # each lit room gets its own brightness (curtains, lamps) instead of flat white blocks
+    level = mth(t, "ADD", 0.5, mth(t, "MULTIPLY", mth(t, "FRACT", mth(t, "MULTIPLY", wn.outputs["Value"], 7.0)), 1.7))
+    t.links.new(mth(t, "MULTIPLY", on, level), bsdf.inputs["Emission Strength"])
     return mat
 
 
@@ -115,7 +117,7 @@ def make_room():
     floor = wood_material("Oak floor", (0.55, 0.38, 0.22), (0.30, 0.18, 0.09))
     plaster = material("Plaster", (0.82, 0.79, 0.73), roughness=0.85)
     fabric = material("Sofa fabric", (0.18, 0.22, 0.25), roughness=0.95)
-    door = wood_material("Walnut door", (0.30, 0.16, 0.08), (0.10, 0.05, 0.02))
+    door = wood_material("Walnut door", (0.19, 0.095, 0.042), (0.065, 0.032, 0.014))
     brass = material("Brass", (0.9, 0.7, 0.35), 1.0, 0.25)
     box("Room floor", (x0, y0 + 4.5, z0 + 0.02), (5.0, 9.0, 0.04), floor)
     box("Room back wall", (x0, y0 + 9.0, z0 + 1.55), (5.0, 0.2, 3.1), plaster)
@@ -137,12 +139,12 @@ def make_room():
     mesh_object("Walnut door", v, f, [door], i)
     sphere("Door knob", (dx + 0.38, dy - 0.12, z0 + 1.02), (0.035, 0.035, 0.035), brass, None, 16)
     lamp = bpy.data.lights.new("Room lamp", "AREA")
-    lamp.energy, lamp.size, lamp.color = 450, 1.2, (1.0, 0.78, 0.55)
+    lamp.energy, lamp.size, lamp.color = 110, 1.2, (1.0, 0.82, 0.62)
     lo = bpy.data.objects.new("Room lamp", lamp)
     bpy.context.scene.collection.objects.link(lo)
     lo.location = (x0, y0 + 5.5, z0 + 2.9)
     spot = bpy.data.lights.new("Door spot", "SPOT")
-    spot.energy, spot.spot_size, spot.color = 180, math.radians(40), (1.0, 0.8, 0.6)
+    spot.energy, spot.spot_size, spot.color = 55, math.radians(40), (1.0, 0.8, 0.6)
     so = bpy.data.objects.new("Door spot", spot)
     bpy.context.scene.collection.objects.link(so)
     so.location = (dx, dy - 1.2, z0 + 2.95)
@@ -151,7 +153,7 @@ def make_room():
 
 
 def make_surroundings():
-    paving = material("Plaza paving", (0.55, 0.52, 0.47), roughness=0.8)
+    paving = material("Plaza paving", (0.30, 0.28, 0.25), roughness=0.8)
     t = paving.node_tree
     br = nd(t, "ShaderNodeTexBrick")
     br.inputs["Scale"].default_value = 0.6
@@ -160,7 +162,7 @@ def make_surroundings():
     t.links.new(br.outputs["Color"], t.nodes.get("Principled BSDF").inputs["Base Color"])
     br.inputs["Color1"].default_value = (0.58, 0.55, 0.5, 1)
     br.inputs["Color2"].default_value = (0.45, 0.42, 0.38, 1)
-    sand = material("Beach sand", (0.62, 0.52, 0.38), roughness=0.95)
+    sand = material("Beach sand", (0.42, 0.34, 0.24), roughness=0.95)
     mesh_object("Plaza", [(-60, -45, 0.05), (60, -45, 0.05), (60, 60, 0.05), (-60, 60, 0.05)], [(0, 1, 2, 3)], [paving])
     mesh_object("Beach", [(-900, -140, 0.04), (900, -140, 0.04), (900, -45, 0.04), (-900, -45, 0.04)], [(0, 1, 2, 3)], [sand])
     base.make_ground_and_sea({"water": [[(-30000, -30000), (30000, -30000), (30000, -140), (-30000, -140)]]})
@@ -263,9 +265,12 @@ def animate(scene, sky, glass, shells, door_pt, balcony_pt):
             elev = 24 - 40 * smooth(g / 0.62) if g < 0.62 else -16
             sky.sun_elevation = math.radians(max(elev, -16))
             sky.keyframe_insert("sun_elevation", frame=frame)
-            lit_node.outputs[0].default_value = 0.08 + 0.62 * smooth((g - 0.18) / 0.45)
+            lit_node.outputs[0].default_value = 0.08 + 0.47 * smooth((g - 0.18) / 0.45)
             lit_node.outputs[0].keyframe_insert("default_value", frame=frame)
-            scene.view_settings.exposure = 0.0 + 2.2 * smooth((g - 0.3) / 0.35)
+            ev = 1.3 * smooth((g - 0.3) / 0.35)
+            if name == "balcony":                               # lit room: keep it from blowing out
+                ev = min(ev, 0.2)
+            scene.view_settings.exposure = ev
             scene.view_settings.keyframe_insert("exposure", frame=frame)
             pos, tgt, lens, fs = rig(name, u, secs, door_pt, balcony_pt)
             q = look_at(pos, tgt)
