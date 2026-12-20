@@ -1,0 +1,248 @@
+name: Render Karachi Landing
+
+# design  = one still per shot (10 stills) + the soundtrack, to approve the look
+# preview = whole film at 360x640 with sound
+# full    = whole film at 720x1280 with sound
+# Results go to the branch landing-out (replaced on every run) and to a run artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "design, preview or full"
+        type: choice
+        default: design
+        options: [design, preview, full]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: karachi-landing
+  cancel-in-progress: false
+
+env:
+  BLENDER_VERSION: "4.3.2"
+  TOTAL_FRAMES: "1272"
+  BBOX: "66.96,24.71,67.26,24.99"
+
+jobs:
+  map:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Plan the render jobs
+        id: plan
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json
+          mode = "${{ inputs.mode }}"
+          if mode == "design":
+              shots = ["above,sticker", "engine,descent", "coast,city", "mazar,approach", "touchdown,rollout"]
+              jobs = [{"id": i, "only": s} for i, s in enumerate(shots)]
+          else:
+              n = 16 if mode == "preview" else 24
+              jobs = [{"id": i, "only": ""} for i in range(n)]
+          print("matrix=" + json.dumps({"include": jobs}))
+          EOF
+
+      - name: Map tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages pmtiles mapbox-vector-tile shapely
+          mkdir -p /tmp/pmt
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --dir /tmp/pmt
+          tar -xzf /tmp/pmt/*.tar.gz -C /tmp/pmt
+          sudo install /tmp/pmt/pmtiles /usr/local/bin/pmtiles
+
+      - name: Cut Karachi from OpenStreetMap
+        run: |
+          set +e
+          SRC=""
+          for i in $(seq 1 14); do
+            d=$(date -u -d "$i days ago" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then
+              SRC="https://build.protomaps.com/$d.pmtiles"; break
+            fi
+          done
+          echo "Basemap: ${SRC:-none}"
+          if [ -n "$SRC" ]; then
+            pmtiles extract "$SRC" area.pmtiles --bbox="$BBOX" --minzoom=13 --maxzoom=15
+            ls -la area.pmtiles
+            python3 karachi_landing/fetch_data.py area.pmtiles map.json
+          fi
+          [ -s map.json ] || echo '{"ok":false,"buildings":[],"roads":[],"water":[]}' > map.json
+          ls -la map.json
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map
+          path: map.json
+          retention-days: 3
+
+  render:
+    needs: map
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.map.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: map
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender.tar.xz
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          file=blender-$BLENDER_VERSION-linux-x64.tar.xz
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            echo "Trying $base"
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" \
+                 "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then
+              exit 0
+            fi
+          done
+          echo "All download mirrors failed"; exit 1
+
+      - name: Unpack Blender
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+
+      - name: Render
+        env:
+          MODE: ${{ inputs.mode }}
+          JOB: ${{ matrix.id }}
+          ONLY: ${{ matrix.only }}
+        run: |
+          args=(--map map.json --out out --mode "$MODE")
+          if [ "$MODE" = "design" ]; then
+            args+=(--only "$ONLY")
+          else
+            n=$([ "$MODE" = "preview" ] && echo 16 || echo 24)
+            first=$(( JOB * TOTAL_FRAMES / n + 1 ))
+            last=$(( (JOB + 1) * TOTAL_FRAMES / n ))
+            args+=(--frames "$first" "$last")
+            echo "Frames $first-$last"
+          fi
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 \
+            --python karachi_landing/scene.py -- "${args[@]}" 2>&1 \
+            | grep -v -E "^Fra:|Remaining|Synchronizing|Updating|Loading render kernels" || true
+          ls out | head
+          test -n "$(ls out/*.png 2>/dev/null)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.id }}
+          path: out/
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: [map, render]
+    if: always() && needs.map.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: map
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+          python3 -m pip install --quiet --break-system-packages numpy scipy
+
+      - name: Soundtrack
+        run: |
+          ls frames | wc -l
+          python3 karachi_landing/sound.py frames/path.json soundtrack.wav --tail 3
+
+      - name: Build the result
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          mkdir -p result
+          font=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          fontr=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+          ffmpeg -v error -y -i soundtrack.wav -c:a libmp3lame -b:a 192k result/soundtrack.mp3
+          if [ "$MODE" = "design" ]; then
+            python3 -c "import json;d=json.load(open('map.json'));print('map ok',d.get('ok'),len(d['buildings']),'buildings',len(d['roads']),'roads',len(d.get('water',[])),'sea')" | tee result/map-summary.txt
+            for f in frames/design_*.png; do
+              ffmpeg -v error -y -i "$f" -q:v 2 "result/$(basename "${f%.png}").jpg"
+            done
+            ffmpeg -v error -y -pattern_type glob -i 'result/design_*.jpg' \
+              -vf "scale=288:512,tile=5x2:padding=6:color=black" -frames:v 1 result/all_shots.jpg
+            exit 0
+          fi
+          ffmpeg -v error -y -framerate 24 -start_number 1 -i frames/f_%04d.png \
+            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p main.mp4
+          last=$(ls frames/f_*.png | sort | tail -1)
+          ok=$(python3 -c "import json;print(json.load(open('map.json')).get('ok'))")
+          credit=""
+          if [ "$ok" = "True" ]; then
+            credit=",drawtext=fontfile=$fontr:text='Map data © OpenStreetMap contributors':fontcolor=white@0.6:fontsize=h/80:x=(w-text_w)/2:y=h-h/14"
+          fi
+          vf="boxblur=24:2,eq=brightness=-0.22:saturation=0.8"
+          vf="$vf,drawtext=fontfile=$font:text='doorsnwood.com':fontcolor=white:fontsize=h/17:x=(w-text_w)/2:y=h*0.42:alpha='min(1,t/0.6)'"
+          vf="$vf,drawtext=fontfile=$font:text='+92 321 2620327':fontcolor=0xF2B451:fontsize=h/24:x=(w-text_w)/2:y=h*0.42+h/11:alpha='min(1,max(0,(t-0.3)/0.6))'"
+          vf="$vf$credit,format=yuv420p"
+          ffmpeg -v error -y -loop 1 -t 3 -framerate 24 -i "$last" -vf "$vf" -c:v libx264 -preset medium -crf 18 card.mp4
+          ffmpeg -v error -y -i main.mp4 -i card.mp4 -i soundtrack.wav -filter_complex \
+            "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" -map 2:a -c:v libx264 -preset medium -crf 18 \
+            -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart "result/karachi-landing-$MODE.mp4"
+          ffprobe -v error -show_entries format=duration:stream=codec_type,width,height -of compact "result/karachi-landing-$MODE.mp4"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karachi-landing-${{ inputs.mode }}
+          path: result/
+          retention-days: 7
+
+      - name: Push result to branch landing-out
+        run: |
+          cp -r result /tmp/result
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan landing-out-new
+          git rm -rf -q .
+          rm -rf frames map.json soundtrack.wav main.mp4 card.mp4 result
+          cp /tmp/result/* .
+          printf 'Output of Render Karachi Landing (%s, run %s).\n' "${{ inputs.mode }}" "${{ github.run_id }}" > README.md
+          git add -A
+          git commit -q -m "Karachi Landing ${{ inputs.mode }} output (run ${{ github.run_id }})"
+          git push -f origin HEAD:landing-out
