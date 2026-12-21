@@ -845,11 +845,14 @@ def animate(scene, sea, ocean, boat, lantern_light, lantern_mat, wake_mat, beam_
             tile = 60.0
             sea.location = (round(s["boat"].x / tile) * tile, round(s["boat"].y / tile) * tile, 0)
             sea.keyframe_insert("location", frame=frame)
-            for attr, v in (("time", tg * 0.9 + 3.0), ("wave_scale", 0.25 + 2.6 * s["storm"]),
+            for attr, v in (("time", tg * 0.9 + 3.0), ("wave_scale", 0.25 + 4.0 * s["storm"]),
                             ("choppiness", 0.8 + 0.7 * s["storm"]), ("foam_coverage", 0.35 * s["storm"])):
                 setattr(ocean, attr, v)
                 sea.keyframe_insert(f'modifiers["Ocean"].{attr}', frame=frame)
             key(sea_rough, "default_value", s["sea_rough"], frame)
+            far = bpy.data.objects[scene["far_sea"]]               # keep the flat far sea below the storm troughs
+            far.location = (0, 0, -4.5 * s["storm"])
+            far.keyframe_insert("location", frame=frame)
             key(wake_v, "default_value", s["wake"] * max(0.0, 1 - 2.5 * s["storm"]), frame)
             # sky and sun
             el = math.radians(s["sun_el"])
@@ -941,7 +944,8 @@ def main():
     scene.cycles.use_light_tree = True
     scene.render.use_persistent_data = True
 
-    sea, ocean, _far = make_sea()
+    sea, ocean, far_sea = make_sea()
+    scene["far_sea"] = far_sea.name
     boat, lantern_light, lantern_mat = make_boat("Boat", lit=True)
     wake_mat = make_wake(boat)
     beam_pivot, beam_mat, glass, lamp, _top = make_lighthouse()
