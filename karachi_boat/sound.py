@@ -16,6 +16,9 @@ import numpy as np
 from scipy.signal import butter, sosfilt
 
 SR = 48000
+# narration lines: (start, end) inside the narration file -> time in the film
+VOICE_LINES = [((0.00, 5.25), 0.30), ((6.55, 11.60), 5.80), ((11.85, 15.75), 11.00), ((16.95, 20.85), 15.60),
+               ((22.15, 27.55), 20.15), ((27.55, 31.30), 25.90), ((31.30, 34.10), 30.10)]
 
 
 def bp(x, lo, hi):
@@ -39,6 +42,7 @@ def main():
     ap.add_argument("path")
     ap.add_argument("out")
     ap.add_argument("--tail", type=float, default=2.0)
+    ap.add_argument("--voice", help="narration wav (48 kHz) to place line by line")
     a = ap.parse_args()
     d = json.load(open(a.path))
     fps, fr = d["fps"], d["frames"]
@@ -89,10 +93,28 @@ def main():
     pad_env = np.clip((t - (end - 4.0)) / 1.5, 0, 1) * np.clip((end + a.tail - t) / 1.2, 0, 1)
     pad = sum(np.sin(2 * np.pi * f * t + k) for k, f in enumerate((110.0, 164.8, 220.0, 277.2))) * 0.05 * pad_env
 
-    mix = diesel * 0.9 + water * 0.55 + wind * 0.5 + rainy + thunder * 0.9 + pad
+    voice = np.zeros(n)
+    if a.voice:
+        with wave.open(a.voice) as w:
+            ch = w.getnchannels()
+            v = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768.0
+            if ch > 1:
+                v = v.reshape(-1, ch).mean(1)
+        for (s0, s1), at in VOICE_LINES:
+            seg = v[int(s0 * SR):int(s1 * SR)]
+            fade = np.minimum(1, np.minimum(np.arange(len(seg)), np.arange(len(seg))[::-1]) / (0.03 * SR))
+            i = int(at * SR)
+            m = min(len(seg), n - i)
+            if m > 0:
+                voice[i:i + m] += seg[:m] * fade[:m]
+        voice /= (np.abs(voice).max() + 1e-9)
+    active = lp(np.abs(voice), 3.0)
+    duck = 1 - 0.55 * np.clip(active / (active.max() + 1e-9) * 3, 0, 1)
+    mix = (diesel * 0.9 + water * 0.55 + wind * 0.5 + rainy + thunder * 0.9 + pad)
     mix *= np.clip((t) / 0.4, 0, 1) * np.clip((end + a.tail - t) / 1.0, 0, 1)
     mix = mix / (np.percentile(np.abs(mix), 99.7) + 1e-9) * 0.7
-    mix = np.tanh(mix * 1.2) / np.tanh(1.2)
+    mix = np.tanh(mix * 1.2) / np.tanh(1.2) * duck + voice * 0.85
+    mix = np.tanh(mix * 1.05) / np.tanh(1.05)
     # light stereo: two decorrelated copies
     left = mix
     right = 0.85 * mix + 0.15 * np.roll(mix, int(0.011 * SR))

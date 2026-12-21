@@ -17,6 +17,10 @@ on:
         description: "design only: comma separated shots (empty = all six)"
         type: string
         default: ""
+      voice_url:
+        description: "narration mp3 link (ElevenLabs), optional"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -27,7 +31,7 @@ concurrency:
 
 env:
   BLENDER_VERSION: "4.3.2"
-  TOTAL_FRAMES: "672"
+  TOTAL_FRAMES: "717"
 
 jobs:
   plan:
@@ -166,7 +170,15 @@ jobs:
               -vf "scale=240:426,tile=6x1:padding=6:color=black" -frames:v 1 result/all_shots.jpg
             exit 0
           fi
-          python3 karachi_boat/sound.py frames/path.json soundtrack.wav --tail 2 || true
+          voice=""
+          if [ -n "${{ inputs.voice_url }}" ]; then
+            echo "::add-mask::${{ inputs.voice_url }}"
+            if curl -sL --fail -o narration.mp3 "${{ inputs.voice_url }}"; then
+              ffmpeg -v error -y -i narration.mp3 -ar 48000 -ac 1 narration.wav && voice="--voice narration.wav"
+            fi
+          fi
+          echo "voice: ${voice:-none}"
+          python3 karachi_boat/sound.py frames/path.json soundtrack.wav --tail 3.5 $voice || true
           ffmpeg -v error -y -framerate 24 -start_number 1 -i frames/f_%04d.png \
             -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p main.mp4
           last=$(ls frames/f_*.png | sort | tail -1)
@@ -187,7 +199,7 @@ jobs:
           d.text((x, y), text, font=font, fill=(255, 236, 200), direction="rtl", language="ur")
           im.save("card.png")
           PY
-          ffmpeg -v error -y -loop 1 -t 2 -framerate 24 -i card.png -vf "fade=in:0:12,format=yuv420p" \
+          ffmpeg -v error -y -loop 1 -t 3.5 -framerate 24 -i card.png -vf "fade=in:0:12,format=yuv420p" \
             -c:v libx264 -preset medium -crf 18 card.mp4
           ffmpeg -v error -y -i main.mp4 -i card.mp4 -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" \
             -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p video.mp4

@@ -28,10 +28,11 @@ from scene import look_at, material, mesh_object, mth, nd, smooth  # noqa: E402
 FPS = 24
 W, H = 720, 1280
 # name, seconds
-SHOTS = [("harbour", 4.0), ("lighthouse", 5.0), ("opensea", 5.0),
-         ("storm", 5.0), ("night", 5.0), ("return", 4.0)]
+# shot lengths follow the narration (one spoken line per shot, see sound.py VOICE_LINES)
+SHOTS = [("harbour", 5.625), ("lighthouse", 5.25), ("opensea", 4.375),
+         ("storm", 4.625), ("night", 5.75), ("return", 4.25)]
 LIGHTHOUSE = Vector((360.0, 300.0, 0.0))
-FLASHES = [17.4, 20.6, 22.9]                     # lightning (seconds)
+FLASHES = [18.65, 21.5, 23.8]                    # lightning (seconds)
 
 
 def sun_rot(dx, dy):
