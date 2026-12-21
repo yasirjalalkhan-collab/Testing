@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "karachi_landing"))
 import scene as base  # noqa: E402
@@ -435,13 +435,14 @@ def rock(name, loc, scale, mat, seed):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=6 if max(scale) > 10 else 4, radius=1, location=loc)
     ob = bpy.context.active_object
     ob.name = name
-    ob.scale = scale
+    ob.data.transform(Matrix.Diagonal((*scale, 1.0)))   # bake the size into the mesh: displacement in metres
+    ob.scale = (1, 1, 1)
     tex = bpy.data.textures.new(name + " tex", "VORONOI")
     big = max(scale) / 4.0
     tex0 = bpy.data.textures.new(name + " mass", "CLOUDS")
     tex0.noise_scale, tex0.noise_depth = 2.2 * big, 2
     dm0 = ob.modifiers.new("Mass", "DISPLACE")
-    dm0.texture, dm0.strength, dm0.texture_coords = tex0, 0.9 * big, "GLOBAL"
+    dm0.texture, dm0.strength, dm0.texture_coords = tex0, 0.5 * big, "GLOBAL"
     tex.noise_scale = 0.9 * big
     tex.distance_metric = "DISTANCE_SQUARED"
     dm = ob.modifiers.new("Crags", "DISPLACE")
@@ -462,7 +463,7 @@ def make_lighthouse():
     c = LIGHTHOUSE
     rmat = rock_material()
     rnd = random.Random(5)
-    rock("Headland", (c.x, c.y + 6, -7), (30, 24, 11), rmat, 1)
+    rock("Headland", (c.x, c.y + 6, -6), (30, 24, 7), rmat, 1)
     rock("Headland west", (c.x - 26, c.y + 2, -5), (16, 14, 7), rmat, 2)
     rock("Headland east", (c.x + 24, c.y + 12, -6), (18, 16, 8), rmat, 3)
     for i in range(22):                                   # breakwater boulders running toward the harbour
@@ -763,10 +764,10 @@ def shot_state(name, u, secs):
         turn = smooth((t - 0.4) / 3.0)
         yaw = aim - 0.55 * (1 - turn)
         st.update(storm=0.9, rain=1.0, night=1.0, beam=1.0, sun_el=-14, sun_dir=(0.8, -0.3), cover_hi=0.6,
-                  cover_lo=0.9, haze=0.75, haze_col=(0.04, 0.05, 0.07), exposure=1.6, lens=30, port=0.35,
+                  cover_lo=0.9, haze=0.3, haze_col=(0.04, 0.05, 0.07), exposure=1.6, lens=30, port=0.35,
                   sea_rough=0.06)
         fwd = Vector((math.cos(yaw), math.sin(yaw), 0))
-        cam = boat - fwd * 15 + Vector((0, 0, 3.0)) + Vector((-fwd.y, fwd.x, 0)) * 4
+        cam = boat - fwd * 18 + Vector((0, 0, 5.2)) + Vector((-fwd.y, fwd.x, 0)) * 5
         tgt = boat + fwd * 40 + Vector((0, 0, 6))
     else:  # return
         boat = Vector((LIGHTHOUSE.x - 220 + 6.0 * t, LIGHTHOUSE.y - 150, 0.0))
@@ -848,7 +849,7 @@ def animate(scene, sea, ocean, boat, lantern_light, lantern_mat, wake_mat, beam_
                 setattr(ocean, attr, v)
                 sea.keyframe_insert(f'modifiers["Ocean"].{attr}', frame=frame)
             key(sea_rough, "default_value", s["sea_rough"], frame)
-            key(wake_v, "default_value", s["wake"] * (1 - 0.6 * s["storm"]), frame)
+            key(wake_v, "default_value", s["wake"] * max(0.0, 1 - 2.5 * s["storm"]), frame)
             # sky and sun
             el = math.radians(s["sun_el"])
             dx, dy = s["sun_dir"]
