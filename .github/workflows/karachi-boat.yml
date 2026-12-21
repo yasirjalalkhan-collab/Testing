@@ -1,0 +1,220 @@
+name: Render Akhri Roshni boat
+
+# design  = one still per shot (5 stills) to approve the look
+# preview = whole film at 360x640
+# full    = whole film at 720x1280
+# Results go to the branch boat-out (replaced on every run) and to a run artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "design, preview or full"
+        type: choice
+        default: design
+        options: [design, preview, full]
+      shots:
+        description: "design only: comma separated shots (empty = all six)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: karachi-boat
+  cancel-in-progress: false
+
+env:
+  BLENDER_VERSION: "4.3.2"
+  TOTAL_FRAMES: "672"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Plan the render jobs
+        id: plan
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json
+          mode = "${{ inputs.mode }}"
+          if mode == "design":
+              pick = [x for x in "${{ inputs.shots }}".split(",") if x.strip()]
+              if pick:
+                  shots = [",".join(pick[i:i + 2]) for i in range(0, len(pick), 2)]
+              else:
+                  shots = ["harbour,lighthouse", "opensea,storm", "night,return"]
+              jobs = [{"id": i, "only": s} for i, s in enumerate(shots)]
+          else:
+              n = 12 if mode == "preview" else 20
+              jobs = [{"id": i, "only": ""} for i in range(n)]
+          print("matrix=" + json.dumps({"include": jobs}))
+          EOF
+
+
+  render:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender.tar.xz
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          file=blender-$BLENDER_VERSION-linux-x64.tar.xz
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            echo "Trying $base"
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" \
+                 "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then
+              exit 0
+            fi
+          done
+          echo "All download mirrors failed"; exit 1
+
+      - name: Unpack Blender
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+
+      - name: Render
+        env:
+          MODE: ${{ inputs.mode }}
+          JOB: ${{ matrix.id }}
+          ONLY: ${{ matrix.only }}
+        run: |
+          args=(--out out --mode "$MODE")
+          if [ "$MODE" = "design" ]; then
+            args+=(--only "$ONLY")
+          else
+            n=$([ "$MODE" = "preview" ] && echo 12 || echo 20)
+            first=$(( JOB * TOTAL_FRAMES / n + 1 ))
+            last=$(( (JOB + 1) * TOTAL_FRAMES / n ))
+            args+=(--frames "$first" "$last")
+            echo "Frames $first-$last"
+          fi
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 \
+            --python karachi_boat/scene.py -- "${args[@]}" 2>&1 \
+            | grep -v -E "^Fra:|Remaining|Synchronizing|Updating|Loading render kernels" || true
+          ls out | head
+          test -n "$(ls out/*.png 2>/dev/null)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.id }}
+          path: out/
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: [plan, render]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+          python3 -m pip install --quiet --break-system-packages numpy scipy pillow
+
+      - name: Build the result
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          mkdir -p result
+          font=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          fontr=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+          if [ "$MODE" = "design" ]; then
+            for f in frames/design_*.png; do
+              ffmpeg -v error -y -i "$f" -q:v 2 "result/$(basename "${f%.png}").jpg"
+            done
+            ffmpeg -v error -y -pattern_type glob -i 'result/design_*.jpg' \
+              -vf "scale=240:426,tile=6x1:padding=6:color=black" -frames:v 1 result/all_shots.jpg
+            exit 0
+          fi
+          python3 karachi_boat/sound.py frames/path.json soundtrack.wav --tail 2 || true
+          ffmpeg -v error -y -framerate 24 -start_number 1 -i frames/f_%04d.png \
+            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p main.mp4
+          last=$(ls frames/f_*.png | sort | tail -1)
+          curl -sL --fail -o nastaliq.ttf "https://github.com/google/fonts/raw/main/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf"
+          python3 - "$last" <<'PY'
+          import sys
+          from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageEnhance, features
+          print("raqm:", features.check("raqm"))
+          im = Image.open(sys.argv[1]).convert("RGB")
+          im = ImageEnhance.Brightness(im.filter(ImageFilter.GaussianBlur(18))).enhance(0.45)
+          d = ImageDraw.Draw(im)
+          W, H = im.size
+          font = ImageFont.truetype("nastaliq.ttf", int(W * 0.085), layout_engine=ImageFont.Layout.RAQM)
+          text = "روشنی ہمیشہ راستہ دکھاتی ہے"
+          box = d.textbbox((0, 0), text, font=font, direction="rtl", language="ur")
+          x = (W - (box[2] - box[0])) / 2 - box[0]
+          y = H * 0.44 - (box[3] - box[1]) / 2 - box[1]
+          d.text((x, y), text, font=font, fill=(255, 236, 200), direction="rtl", language="ur")
+          im.save("card.png")
+          PY
+          ffmpeg -v error -y -loop 1 -t 2 -framerate 24 -i card.png -vf "fade=in:0:12,format=yuv420p" \
+            -c:v libx264 -preset medium -crf 18 card.mp4
+          ffmpeg -v error -y -i main.mp4 -i card.mp4 -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" \
+            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p video.mp4
+          if [ -f soundtrack.wav ]; then
+            ffmpeg -v error -y -i video.mp4 -i soundtrack.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k \
+              -shortest -movflags +faststart "result/akhri-roshni-$MODE.mp4"
+          else
+            cp video.mp4 "result/akhri-roshni-$MODE.mp4"
+          fi
+          ffprobe -v error -show_entries format=duration:stream=codec_type,width,height -of compact "result/akhri-roshni-$MODE.mp4"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karachi-boat-${{ inputs.mode }}
+          path: result/
+          retention-days: 7
+
+      - name: Push result to branch boat-out
+        run: |
+          cp -r result /tmp/result
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan boat-out-new
+          git rm -rf -q .
+          rm -rf frames main.mp4 card.mp4 result
+          cp /tmp/result/* .
+          printf 'Output of Render Akhri Roshni boat (%s, run %s).\n' "${{ inputs.mode }}" "${{ github.run_id }}" > README.md
+          git add -A
+          git commit -q -m "Akhri Roshni ${{ inputs.mode }} output (run ${{ github.run_id }})"
+          git push -f origin HEAD:boat-out
