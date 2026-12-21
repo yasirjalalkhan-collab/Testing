@@ -744,7 +744,7 @@ def shot_state(name, u, secs):
         boat = Vector((2400 + 8.0 * t, -300, 0.0))
         yaw = 0.0
         st.update(sun_el=14.0, sun_dir=(0.8, -0.3), cover_hi=0.42, haze=0.35, haze_col=(0.62, 0.62, 0.62),
-                  exposure=0.25, lens=30, port=0.0, lantern=0.0)
+                  exposure=-0.35, lens=30, port=0.0, lantern=0.0)
         a = 0.6 - 0.5 * u
         cam = boat + Vector((-26 * math.cos(a), -26 * math.sin(a), 17 - 3 * u))
         tgt = boat + Vector((4.0, 0, 0))
