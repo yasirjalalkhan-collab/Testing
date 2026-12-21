@@ -80,7 +80,7 @@ def water_material(foam=True):
     tc = nd(t, "ShaderNodeTexCoord")
     breakup = fbm(t, tc.outputs["Object"], 0.9, 6)
     amount = mth(t, "MULTIPLY", attr.outputs["Fac"], mth(t, "ADD", breakup, 0.35), clamp=True)
-    amount = mth(t, "POWER", amount, 0.8)
+    amount = mth(t, "POWER", amount, 2.2)
     mix = nd(t, "ShaderNodeMixShader")
     t.links.new(amount, mix.inputs["Fac"])
     foam_bsdf = nd(t, "ShaderNodeBsdfPrincipled")
@@ -100,8 +100,8 @@ def make_sea():
     m = sea.modifiers.new("Ocean", "OCEAN")
     m.geometry_mode = "GENERATE"
     m.spatial_size = 60
-    m.resolution = 12
-    m.repeat_x = m.repeat_y = 6
+    m.resolution = 11
+    m.repeat_x = m.repeat_y = 9
     m.wind_velocity = 11.0
     m.wave_alignment = 0.35
     m.wave_direction = math.radians(20)
@@ -116,7 +116,7 @@ def make_sea():
     sea.data.materials.append(water_material(True))
     sea.location = (0, 0, 0)
     # far sea out to the horizon, a little below the swell troughs
-    far = mesh_object("Far sea", [(-40000, -40000, -0.6), (40000, -40000, -0.6), (40000, 40000, -0.6), (-40000, 40000, -0.6)],
+    far = mesh_object("Far sea", [(-40000, -40000, -0.08), (40000, -40000, -0.08), (40000, 40000, -0.08), (-40000, 40000, -0.08)],
                       [(0, 1, 2, 3)], [water_material(False)])
     return sea, m, far
 
@@ -420,8 +420,8 @@ def rock_material():
     tc = nd(t, "ShaderNodeTexCoord")
     n = fbm(t, tc.outputs["Object"], 0.6, 10, 0.7)
     col = nd(t, "ShaderNodeValToRGB")
-    col.color_ramp.elements[0].color = (0.10, 0.09, 0.08, 1)
-    col.color_ramp.elements[1].color = (0.42, 0.37, 0.30, 1)
+    col.color_ramp.elements[0].color = (0.07, 0.07, 0.065, 1)
+    col.color_ramp.elements[1].color = (0.30, 0.29, 0.27, 1)
     t.links.new(n, col.inputs[0])
     t.links.new(col.outputs["Color"], p.inputs["Base Color"])
     bump = nd(t, "ShaderNodeBump")
@@ -432,20 +432,25 @@ def rock_material():
 
 
 def rock(name, loc, scale, mat, seed):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1, location=loc)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=6 if max(scale) > 10 else 4, radius=1, location=loc)
     ob = bpy.context.active_object
     ob.name = name
     ob.scale = scale
     tex = bpy.data.textures.new(name + " tex", "VORONOI")
-    tex.noise_scale = 0.55
-    tex.distance_metric = "DISTANCE"
+    big = max(scale) / 4.0
+    tex0 = bpy.data.textures.new(name + " mass", "CLOUDS")
+    tex0.noise_scale, tex0.noise_depth = 2.2 * big, 2
+    dm0 = ob.modifiers.new("Mass", "DISPLACE")
+    dm0.texture, dm0.strength, dm0.texture_coords = tex0, 0.9 * big, "GLOBAL"
+    tex.noise_scale = 0.9 * big
+    tex.distance_metric = "DISTANCE_SQUARED"
     dm = ob.modifiers.new("Crags", "DISPLACE")
-    dm.texture, dm.strength, dm.texture_coords = tex, 0.45, "GLOBAL"
+    dm.texture, dm.strength, dm.texture_coords = tex, 0.35 * big, "GLOBAL"
     tex2 = bpy.data.textures.new(name + " tex2", "CLOUDS")
-    tex2.noise_scale = 0.25
-    tex2.noise_depth = 4
+    tex2.noise_scale = 0.18
+    tex2.noise_depth = 6
     dm2 = ob.modifiers.new("Detail", "DISPLACE")
-    dm2.texture, dm2.strength, dm2.texture_coords = tex2, 0.25, "GLOBAL"
+    dm2.texture, dm2.strength, dm2.texture_coords = tex2, 0.18, "GLOBAL"
     ob.data.materials.append(mat)
     for poly in ob.data.polygons:
         poly.use_smooth = True
@@ -457,7 +462,9 @@ def make_lighthouse():
     c = LIGHTHOUSE
     rmat = rock_material()
     rnd = random.Random(5)
-    rock("Headland", (c.x, c.y + 6, -6), (34, 26, 12), rmat, 1)
+    rock("Headland", (c.x, c.y + 6, -7), (30, 24, 11), rmat, 1)
+    rock("Headland west", (c.x - 26, c.y + 2, -5), (16, 14, 7), rmat, 2)
+    rock("Headland east", (c.x + 24, c.y + 12, -6), (18, 16, 8), rmat, 3)
     for i in range(22):                                   # breakwater boulders running toward the harbour
         a = i / 21
         p = (c.x - 30 - a * 260, c.y - 40 - a * 30 + rnd.uniform(-3, 3), -1.2)
@@ -576,19 +583,19 @@ def cloud_material(name, seed, lit, shadow, dark=False):
     cover = value_node(t, "Cover", 0.5)
     glow = value_node(t, "Glow", 0.3)
     drift = value_node(t, "Drift", 0.0)
-    shape = fbm(t, tc.outputs["Object"], 0.0045 if not dark else 0.006, 10, 0.62, w=seed)
+    shape = fbm(t, tc.outputs["Object"], 0.0045 if not dark else 0.0022, 10 if not dark else 5, 0.62 if not dark else 0.55, w=seed)
     n_node = shape.node
     t.links.new(drift.outputs[0], n_node.inputs["W"])
     sh = nd(t, "ShaderNodeVectorMath", operation="ADD")
     sh.inputs[1].default_value = (35.0, 0.0, 0.0)
     t.links.new(tc.outputs["Object"], sh.inputs[0])
-    shifted = fbm(t, sh.outputs[0], 0.0045 if not dark else 0.006, 10, 0.62, w=seed)
+    shifted = fbm(t, sh.outputs[0], 0.0045 if not dark else 0.0022, 10 if not dark else 5, 0.62 if not dark else 0.55, w=seed)
     t.links.new(drift.outputs[0], shifted.node.inputs["W"])
     lo = mth(t, "SUBTRACT", 1.0, cover.outputs[0])
     mask = nd(t, "ShaderNodeMapRange")
     t.links.new(shape, mask.inputs["Value"])
     t.links.new(lo, mask.inputs["From Min"])
-    t.links.new(mth(t, "ADD", lo, 0.14), mask.inputs["From Max"])
+    t.links.new(mth(t, "ADD", lo, 0.14 if not dark else 0.32), mask.inputs["From Max"])
     shade = mth(t, "ADD", 0.5, mth(t, "MULTIPLY", mth(t, "SUBTRACT", shape, shifted), 9.0), clamp=True)
     col = nd(t, "ShaderNodeMix", data_type="RGBA")
     t.links.new(shade, col.inputs["Factor"])
@@ -626,22 +633,22 @@ def make_rain(cam_parent):
     out = nd(t, "ShaderNodeOutputMaterial")
     tc = nd(t, "ShaderNodeTexCoord")
     mp = nd(t, "ShaderNodeMapping", name="Rain fall")
-    mp.inputs["Scale"].default_value = (70.0, 2.2, 1.0)
+    mp.inputs["Scale"].default_value = (140.0, 1.4, 1.0)
     mp.inputs["Rotation"].default_value = (0, 0, math.radians(8))
     t.links.new(tc.outputs["Object"], mp.inputs["Vector"])
     n = nd(t, "ShaderNodeTexNoise")
     n.inputs["Scale"].default_value = 1.0
     n.inputs["Detail"].default_value = 2.0
     t.links.new(mp.outputs["Vector"], n.inputs["Vector"])
-    streak = mth(t, "POWER", mth(t, "SUBTRACT", n.outputs["Fac"], 0.55, clamp=True), 1.0)
+    streak = mth(t, "SUBTRACT", n.outputs["Fac"], 0.66, clamp=True)
     amt = value_node(t, "Rain amount", 0.0)
-    a = mth(t, "MULTIPLY", mth(t, "MULTIPLY", streak, 4.0), amt.outputs[0])
+    a = mth(t, "MULTIPLY", mth(t, "MULTIPLY", streak, 3.0), amt.outputs[0])
     em = nd(t, "ShaderNodeEmission")
     em.inputs["Color"].default_value = (0.7, 0.75, 0.8, 1)
-    em.inputs["Strength"].default_value = 0.6
+    em.inputs["Strength"].default_value = 0.35
     tr = nd(t, "ShaderNodeBsdfTransparent")
     mix = nd(t, "ShaderNodeMixShader")
-    t.links.new(mth(t, "MINIMUM", a, 0.55), mix.inputs["Fac"])
+    t.links.new(mth(t, "MINIMUM", a, 0.22), mix.inputs["Fac"])
     t.links.new(tr.outputs[0], mix.inputs[1])
     t.links.new(em.outputs[0], mix.inputs[2])
     t.links.new(mix.outputs[0], out.inputs["Surface"])
@@ -718,19 +725,19 @@ def shot_state(name, u, secs):
         go = smooth((t - 1.6) / 2.4)
         boat = Vector((-6.0 + 3.0 * go * go * 2.4, -10.0, 0.0))
         yaw = 0.0
-        st.update(sun_el=-3.5, sun_dir=(1.0, 0.9), cover_hi=0.4, haze=0.55, haze_col=(0.25, 0.27, 0.36),
-                  wake=go, exposure=1.3, lens=32)
+        st.update(sun_el=-1.2, sun_dir=(1.0, 0.9), cover_hi=0.4, haze=0.45, haze_col=(0.32, 0.36, 0.48),
+                  wake=go, exposure=2.3, lens=32)
         cam = boat + Vector((12.8 - 1.0 * u, -14.0 + 0.8 * u, 1.45))
         tgt = boat + Vector((0.5, 0.0, 1.9))
     elif name == "lighthouse":
-        boat = Vector((LIGHTHOUSE.x - 120 + 7.0 * t, LIGHTHOUSE.y - 85, 0.0))
+        boat = Vector((LIGHTHOUSE.x - 70 + 7.0 * t, LIGHTHOUSE.y - 62, 0.0))
         yaw = 0.0
         st.update(sun_el=2.2, sun_dir=(0.25, 1.0), cover_hi=0.5, haze=0.45, haze_col=(0.62, 0.48, 0.44),
                   exposure=0.7, lens=30)
         away = (boat - LIGHTHOUSE).normalized()
         side = Vector((-away.y, away.x, 0))
-        cam = boat + away * (34 - 6 * u) + side * 7 + Vector((0, 0, 3.0 + 1.0 * u))
-        tgt = boat.lerp(LIGHTHOUSE + Vector((0, 0, 30)), 0.28)
+        cam = boat + away * (30 - 5 * u) + side * 6 + Vector((0, 0, 2.4 + 0.8 * u))
+        tgt = boat.lerp(LIGHTHOUSE + Vector((0, 0, 30)), 0.36)
     elif name == "opensea":
         boat = Vector((2400 + 8.0 * t, -300, 0.0))
         yaw = 0.0
@@ -756,7 +763,7 @@ def shot_state(name, u, secs):
         turn = smooth((t - 0.4) / 3.0)
         yaw = aim - 0.55 * (1 - turn)
         st.update(storm=0.9, rain=1.0, night=1.0, beam=1.0, sun_el=-14, sun_dir=(0.8, -0.3), cover_hi=0.6,
-                  cover_lo=0.9, haze=0.75, haze_col=(0.04, 0.05, 0.07), exposure=2.2, lens=30, port=0.35,
+                  cover_lo=0.9, haze=0.75, haze_col=(0.04, 0.05, 0.07), exposure=1.6, lens=30, port=0.35,
                   sea_rough=0.06)
         fwd = Vector((math.cos(yaw), math.sin(yaw), 0))
         cam = boat - fwd * 15 + Vector((0, 0, 3.0)) + Vector((-fwd.y, fwd.x, 0)) * 4
@@ -837,7 +844,7 @@ def animate(scene, sea, ocean, boat, lantern_light, lantern_mat, wake_mat, beam_
             sea.location = (round(s["boat"].x / tile) * tile, round(s["boat"].y / tile) * tile, 0)
             sea.keyframe_insert("location", frame=frame)
             for attr, v in (("time", tg * 0.9 + 3.0), ("wave_scale", 0.25 + 2.6 * s["storm"]),
-                            ("choppiness", 0.8 + 0.7 * s["storm"]), ("foam_coverage", max(0.0, 1.4 * s["storm"] - 0.25))):
+                            ("choppiness", 0.8 + 0.7 * s["storm"]), ("foam_coverage", 0.35 * s["storm"])):
                 setattr(ocean, attr, v)
                 sea.keyframe_insert(f'modifiers["Ocean"].{attr}', frame=frame)
             key(sea_rough, "default_value", s["sea_rough"], frame)
