@@ -22,7 +22,7 @@ RED = (20.6, 21.7, 22.8)                                # boat's three red flash
 HAND_LIGHT = (26.0, 28.5)                               # hand lantern ignition
 LANTERN_T = dict(zip(P.LANTERN_X[::-1], (31.0, 32.9, 34.8)))   # nearest post first
 BOAT_KEYS = [(0, (310, 240)), (10, (250, 190)), (15, (228, 172)), (20, (204, 152)), (25, (180, 132)), (30, (156, 114)),
-             (35, (132, 96)), (40, (106, 77)), (45, (80, 58)), (50, (64, 30)), (53, (53, 10)), (55, (44.1, 3.55)), (60, (44.1, 3.55))]
+             (35, (132, 96)), (40, (106, 77)), (45, (80, 58)), (50, (62, 25)), (52.5, (53, 9)), (55, (44.1, 3.55)), (60, (44.1, 3.55))]
 SONG = "Three Lights"
 
 
@@ -50,7 +50,23 @@ def pulse(t, t0, w=0.35, soft=0.06):
 
 
 def boat_xy(t):
-    return Vector((*ramp(t, BOAT_KEYS), 0.0))
+    """Hermite curve through BOAT_KEYS so the boat never pauses at a key."""
+    K = BOAT_KEYS
+    t = max(K[0][0], min(K[-1][0], t))
+    i = max(j for j in range(len(K) - 1) if K[j][0] <= t)
+    slope = lambda a, b: tuple((K[b][1][c] - K[a][1][c]) / (K[b][0] - K[a][0]) for c in (0, 1))
+
+    def tan(j):
+        if j == 0:
+            return slope(0, 1)
+        if j >= len(K) - 2:
+            return (0.0, 0.0)
+        return slope(j - 1, j + 1)
+    (t0, p0), (t1, p1) = K[i], K[i + 1]
+    h, u = t1 - t0, (t - t0) / (t1 - t0)
+    m0, m1 = tan(i), tan(i + 1)
+    a, b, c, d = 2 * u ** 3 - 3 * u * u + 1, u ** 3 - 2 * u * u + u, -2 * u ** 3 + 3 * u * u, u ** 3 - u * u
+    return Vector((*(a * p0[k] + b * h * m0[k] + c * p1[k] + d * h * m1[k] for k in (0, 1)), 0.0))
 
 
 def boat_yaw(t):
@@ -71,11 +87,11 @@ def world_state(t):
     return dict(
         storm=storm,
         rain=ramp(t, [(0, 0), (9, 0), (12, 0.5), (15, 1), (45, 1), (50, 0.6), (54, 0.15), (57, 0)]),
-        night=ramp(t, [(0, 0), (8, 0), (12, 0.5), (15, 0.95), (44, 0.95), (47, 0.7), (50, 0.35), (53, 0.05), (55, 0)]),
-        sun_el=ramp(t, [(0, 3.0), (5, 1.0), (8, -1.5), (12, -4), (15, -10), (44, -14), (48, -9), (52, -4), (55, -1), (57, 1.8), (60, 7)]),
-        exposure=ramp(t, [(0, 0.8), (5, 1.0), (8, 1.6), (10, 1.0), (15, 0.9), (16, 1.2), (20, 1.35), (25, 1.25), (30, 1.1),
-                          (40, 1.4), (45, 1.45), (50, 1.2), (55, 0.9), (60, 0.7)]),
-        haze=ramp(t, [(0, 0.45), (10, 0.45), (15, 0.7), (45, 0.5), (55, 0.45), (60, 0.35)]),
+        night=ramp(t, [(0, 0), (9.9, 0), (12.5, 0.55), (15, 0.95), (44, 0.95), (47, 0.7), (50, 0.35), (53, 0.05), (55, 0)]),
+        sun_el=ramp(t, [(0, 3.0), (5, 1.0), (9.9, 0.3), (12, -3), (15, -10), (44, -14), (48, -9), (52, -4), (55, -1), (57, 1.8), (60, 7)]),
+        exposure=ramp(t, [(0, 0.35), (5, 0.55), (9.9, 0.9), (10, 0.7), (15, 0.9), (20, 1.5), (25, 1.35), (30, 1.4),
+                          (40, 1.6), (45, 1.6), (50, 1.5), (54.9, 1.1), (55, 0.5), (60, 0.25)]),
+        haze=ramp(t, [(0, 0.22), (10, 0.3), (12, 0.6), (45, 0.5), (55, 0.25), (60, 0.2)]),
     )
 
 
@@ -97,46 +113,72 @@ def flash_level(t):
     return min(f, 1.2)
 
 
-def light_cols(night):
-    day = (0.62, 0.48, 0.44)
-    nite = (0.04, 0.05, 0.07)
-    return tuple(a + (b - a) * night for a, b in zip(day, nite))
+def haze_colour(t, night, storm):
+    warm = ramp(t, [(0, (0.95, 0.46, 0.24)), (9, (0.62, 0.34, 0.32)), (12, (0.17, 0.20, 0.25)), (50, (0.20, 0.24, 0.32)),
+                    (54, (0.62, 0.42, 0.38)), (57, (0.98, 0.58, 0.34)), (60, (1.0, 0.68, 0.44))])
+    nite = (0.035, 0.050, 0.075)
+    return tuple(a + (b - a) * night for a, b in zip(warm, nite))
+
+
+def sun_dir(t):
+    return (-0.05, 1.0) if t < 10 else (1.0, 0.35)          # sunset behind the lighthouse, sunrise over the open sea
+
+
+def sea_state(sh, t, storm):
+    """Swell height factor: the bay by the jetty is sheltered, the open water is not."""
+    if sh in (5, 6, 9, 10):
+        return storm * 0.12
+    if sh == 3:
+        return storm * 0.35
+    if sh == 7:
+        return storm * 0.5
+    if sh == 8:
+        return storm * 0.55
+    return storm
 
 
 # ---------------------------------------------------------------- cameras per shot
 def camera(sh, t):
-    """Return camera position, target and focal length for shot index sh (0..11) at time t."""
+    """Camera position, target and focal length for shot index sh (0..11) at time t."""
     u = (t - sh * SHOT_S) / SHOT_S
     B = boat_xy(t)
+    fwd = boat_xy(t + 0.3) - boat_xy(t - 0.3)
+    fwd = fwd.normalized() if fwd.length > 1e-3 else Vector((-1, 0, 0))
+    side = Vector((-fwd.y, fwd.x, 0))
+    up = lambda z: Vector((0, 0, z))
     if sh == 0:
-        return Vector((40 - 8 * u, 28 + 5 * u, 2.2 + 0.5 * u)), Vector((8, 98, 21)), 34
+        return Vector((44 - 8 * u, 26 + 4 * u, 2.4 + 0.6 * u)), Vector((14, 98, 19)), 32
     if sh == 1:
-        s = Vector((30.0, 0.2, 2.4))
-        return Vector((23.5 + 1.2 * u, -5.5, 3.4)), s + Vector((1.2, 0.0, 0.65)), 52
+        c = Vector((35.0 - 0.8 * u, -9.0, 3.5))
+        return c, c + Vector((-0.30, 1.0, 0.115)) * 10, 33
     if sh == 2:
-        return Vector((196 - 6 * u, 142, 3.2 + 0.6 * u)), B + Vector((0, 0, 2.0)), 38
+        return B + fwd * (19 - 3 * u) - side * 11 + up(3.0), B + fwd * 1.5 + up(1.9), 34
     if sh == 3:
         return Vector((30, 36 + 2 * u, 3.2)), Vector((9, 98, 24 + 4 * u)), 30
     if sh == 4:
-        return Vector((158, 108, 3.5 + 0.4 * u)), B + Vector((0, 0, 3.0)), 46
+        return B + fwd * (24 - 3 * u) + side * 17 + up(2.8), B + up(3.0), 38
     if sh == 5:
-        lan = Vector((P.LANTERN_X[2], 1.05 - 0.55, P.DECK_Z + 1.75 - 0.2))     # son holds the lantern at chest height
-        return Vector((20.45 + 0.1 * u, -0.5, 3.95)), Vector((19.0, 0.5, 3.8)), 85
+        L = STATE.get("hand_at", Vector((18.54, 0.66, 3.50)))
+        return Vector((17.32 - 0.12 * u, 0.12, 3.72 + 0.03 * u)), L + Vector((0.0, -0.03, 0.05)), 42
     if sh == 6:
         x = ramp(t, [(30, 17.3), (31, 16.6), (32.9, 12.8), (34.8, 9.0), (35, 9.0)])
-        return Vector((x + 4.5, -2.6, 3.2)), Vector((x - 3.0, 0.9, 3.5)), 30
+        return Vector((x + 5.2, -2.7, 3.6)), Vector((x - 3.0, 0.9, 3.65)), 32
     if sh == 7:
-        a = Vector((150 - 6 * u, 116, 1.8))
-        return a, Vector((14, 1, 5.5)), 46
+        J = Vector((12.8, 1.05, 3.8))
+        d = (B - J)
+        d.z = 0
+        d.normalize()
+        perp = Vector((-d.y, d.x, 0))
+        return B + d * (40 - 4 * u) - perp * 7 + up(2.6), B.lerp(J, 0.35) + up(2.2), 72
     if sh == 8:
-        fwd = (boat_xy(t + 0.3) - boat_xy(t - 0.3)).normalized()
-        side = Vector((-fwd.y, fwd.x, 0))
-        return B - fwd * 3 + side * (15 - 4 * u) + Vector((0, 0, 3.0 + 1.5 * u)), B + fwd * 9 + Vector((0, 0, 0.8)), 32
+        return B - fwd * (19 - 3 * u) + side * 3.0 + up(6.8), B + fwd * 9 + up(0.6), 28
     if sh == 9:
         return Vector((26, 22, 2.4)), Vector((8, 98, 19)), 26
     if sh == 10:
-        return Vector((37.6 - 2.0 * u, -0.8, 3.7)), Vector((44.0 - 1.0 * u, 3.0, 2.6)), 40
-    return Vector((34.0, -2.2, 3.1 + 0.15 * u)), Vector((42.0, 2.3, 2.75)), 55
+        c = Vector((34.6 + 0.4 * u, 2.5, 3.0))
+        return c, c + Vector((1.0, 0.13, -0.06)) * 8, 28
+    c = Vector((37.45 - 0.25 * u, -0.95, 2.72 + 0.06 * u))
+    return c, Vector((41.9, 0.55, 2.42)), 40
 
 
 # ---------------------------------------------------------------- building the world
@@ -174,13 +216,24 @@ def banded_lighthouse():
 
 
 def bolt(target, top_h=440.0, seed=3):
+    """Midpoint-displaced channel with a few thin branches."""
     rnd = random.Random(seed)
-    pts = [(target.x + 25, target.y + 40, top_h)]
-    n = 22
-    for i in range(1, n + 1):
-        u = i / n
-        pts.append((target.x + 25 * (1 - u) + rnd.uniform(-9, 9) * (1 - u * 0.6), target.y + 40 * (1 - u) + rnd.uniform(-9, 9) * (1 - u * 0.6),
-                    top_h * (1 - u) + target.z * u))
+
+    def jag(a, b, amp, depth):
+        pts = [Vector(a), Vector(b)]
+        for _ in range(depth):
+            out_ = [pts[0]]
+            for p, q in zip(pts, pts[1:]):
+                m = (p + q) / 2 + Vector((rnd.uniform(-amp, amp), rnd.uniform(-amp, amp), rnd.uniform(-amp, amp) * 0.3))
+                out_ += [m, q]
+            pts, amp = out_, amp * 0.55
+        return pts
+    main_ = jag((target.x + 40, target.y + 60, top_h), target, 26, 7)
+    twigs = []
+    for i in (38, 58, 74, 90, 104):
+        p = main_[i]
+        ln = p.z * 0.45
+        twigs.append(jag(p, p + Vector((rnd.choice((-1, 1)) * ln * 0.7, rnd.uniform(-0.3, 0.3) * ln, -ln * 0.7)), ln * 0.14, 5))
     mat = bpy.data.materials.new("Bolt")
     mat.use_nodes = True
     t = mat.node_tree
@@ -196,7 +249,9 @@ def bolt(target, top_h=440.0, seed=3):
     t.links.new(tr.outputs[0], add.inputs[0])
     t.links.new(em.outputs[0], add.inputs[1])
     t.links.new(add.outputs[0], out.inputs["Surface"])
-    tube("Lightning bolt", pts, 0.55, mat)
+    tube("Lightning bolt", main_, 0.16, mat)
+    for i, tw in enumerate(twigs):
+        tube(f"Lightning twig {i}", tw, 0.055, mat)
     return pw
 
 
@@ -212,54 +267,184 @@ def red_lamp(boat_root, zdeck):
     return principled(lamp).inputs["Emission Strength"], ld
 
 
-def rock_field():
-    rm = rock_material()
+def craggy(name, loc, scale, mat, seed):
+    """boat.rock with a denser mesh and harder, layered faces."""
+    ob = rock(name, loc, scale, mat, seed)
+    big = max(scale) / 4.0
+    sub = ob.modifiers.new("Dense", "SUBSURF")
+    sub.subdivision_type, sub.levels, sub.render_levels = "SIMPLE", 1 if max(scale) > 10 else 2, 1 if max(scale) > 10 else 2
+    ob.modifiers.move(len(ob.modifiers) - 1, 0)
+    ob.modifiers["Mass"].strength = 1.7 * big
+    ob.modifiers["Crags"].strength = 0.95 * big
+    ob.modifiers["Crags"].texture.noise_scale = 1.25 * big
+    ob.modifiers["Crags"].texture.distance_metric = "DISTANCE"
+    ob.modifiers["Detail"].strength = 0.16 + 0.05 * big
+    ob.modifiers["Detail"].texture.noise_scale = 0.45
+    return ob
+
+
+def wet_rock():
+    """Layered coastal rock: strata, cracks, and a dark wet algae band near the waterline."""
+    mat = rock_material()
+    mat.name = "Wet reef rock"
+    t = mat.node_tree
+    p = principled(mat)
+    base_col = p.inputs["Base Color"].links[0].from_socket
+    geo = nd(t, "ShaderNodeNewGeometry")
+    sep = nd(t, "ShaderNodeSeparateXYZ")
+    t.links.new(geo.outputs["Position"], sep.inputs[0])
+    n = fbm(t, geo.outputs["Position"], 0.7, 6, 0.6)
+    mp = nd(t, "ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (0.25, 0.25, 2.2)
+    mp.inputs["Rotation"].default_value = (0.25, 0.12, 0)
+    t.links.new(geo.outputs["Position"], mp.inputs["Vector"])
+    strata = fbm(t, mp.outputs["Vector"], 1.0, 8, 0.65)
+    tone = nd(t, "ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
+    tone.inputs["Factor"].default_value = 0.75
+    cr = nd(t, "ShaderNodeValToRGB")
+    cr.color_ramp.elements[0].position, cr.color_ramp.elements[1].position = 0.35, 0.65
+    cr.color_ramp.elements[0].color, cr.color_ramp.elements[1].color = (0.35, 0.31, 0.28, 1), (1.25, 1.15, 1.0, 1)
+    t.links.new(strata, cr.inputs[0])
+    t.links.new(base_col, tone.inputs["A"])
+    t.links.new(cr.outputs["Color"], tone.inputs["B"])
+    dry = sm_node(t, mth(t, "ADD", sep.outputs["Z"], mth(t, "MULTIPLY", n, 1.6)), 1.3, 2.6)
+    mix = nd(t, "ShaderNodeMix", data_type="RGBA")
+    t.links.new(dry, mix.inputs["Factor"])
+    mix.inputs["A"].default_value = (0.018, 0.022, 0.015, 1)
+    t.links.new(tone.outputs["Result"], mix.inputs["B"])
+    t.links.new(mix.outputs["Result"], p.inputs["Base Color"])
+    t.links.new(mth(t, "ADD", 0.22, mth(t, "MULTIPLY", dry, 0.62)), p.inputs["Roughness"])
+    b0 = p.inputs["Normal"].links[0].from_node
+    b1 = nd(t, "ShaderNodeBump")
+    b1.inputs["Strength"].default_value, b1.inputs["Distance"].default_value = 0.8, 0.25
+    t.links.new(strata, b1.inputs["Height"])
+    t.links.new(b1.outputs["Normal"], b0.inputs["Normal"])
+    return mat
+
+
+def rock_field(rm):
     rnd = random.Random(31)
     info = []
-    for t in (40.2, 41.6, 43.0, 44.4, 45.8, 47.2, 48.6):
+    for t in (40.2, 41.4, 42.6, 43.8, 45.0, 46.2, 47.4):
         a, b = boat_xy(t - 0.2), boat_xy(t + 0.2)
         fwd = (b - a).normalized()
         n = Vector((-fwd.y, fwd.x, 0))
         for side in (-1, 1):
             r = rnd.uniform(2.3, 4.2)
-            p = boat_xy(t) + n * side * (rnd.uniform(6.5, 10.0) + r * 0.6)
-            rock(f"Reef rock {t:.1f} {side}", (p.x, p.y, -0.6), (r, r * 0.9, r * 0.75), rm, int(t * 10) + side)
+            p = boat_xy(t) + n * side * (rnd.uniform(5.5, 8.5) + r * 0.8)
+            craggy(f"Reef rock {t:.1f} {side}", (p.x, p.y, -0.5), (r, r * 0.8, r * rnd.uniform(0.7, 1.05)), rm, int(t * 10) + side)
             info.append((p.x, p.y, r))
-    for k, (x, y) in enumerate(((92, 40), (70, 80), (100, 100), (60, 48), (118, 62))):          # scattered outliers
+    for k, (x, y) in enumerate(((98, 38), (62, 84), (100, 104), (74, 28), (128, 58))):          # scattered outliers
         r = rnd.uniform(2.0, 3.6)
-        rock(f"Reef outlier {k}", (x, y, -0.6), (r, r * 0.9, r * 0.7), rm, 90 + k)
+        craggy(f"Reef outlier {k}", (x, y, -0.6), (r, r * 0.8, r * 0.8), rm, 90 + k)
         info.append((x, y, r))
     return info
 
 
-def foam_ring(name, loc, r):
-    bpy.ops.mesh.primitive_circle_add(vertices=72, radius=r * 1.9, fill_type="TRIFAN", location=loc)
-    ob = bpy.context.active_object
-    ob.name = name
+def rock_foam(sea, rocks):
+    """White water around every rock, written into the sea shader so it rides on the waves."""
+    t = sea.data.materials[0].node_tree
+    out = t.nodes.get("Material Output")
+    old = out.inputs["Surface"].links[0].from_socket
+    geo = nd(t, "ShaderNodeNewGeometry")
+    near = None
+    for x, y, r in rocks:
+        d = nd(t, "ShaderNodeVectorMath", operation="SUBTRACT")
+        t.links.new(geo.outputs["Position"], d.inputs[0])
+        d.inputs[1].default_value = (x, y, 0)
+        flat = nd(t, "ShaderNodeVectorMath", operation="MULTIPLY")
+        t.links.new(d.outputs[0], flat.inputs[0])
+        flat.inputs[1].default_value = (1, 1, 0)
+        ln = nd(t, "ShaderNodeVectorMath", operation="LENGTH")
+        t.links.new(flat.outputs[0], ln.inputs[0])
+        q = mth(t, "SUBTRACT", ln.outputs["Value"], r)
+        near = q if near is None else mth(t, "MINIMUM", near, q)
+    wob = fbm(t, geo.outputs["Position"], 0.45, 5, 0.6)
+    band = mth(t, "SUBTRACT", 1.0, sm_node(t, mth(t, "ADD", near, mth(t, "MULTIPLY", mth(t, "SUBTRACT", wob, 0.5), 3.5)), -0.3, 2.6))
+    lace = sm_node(t, fbm(t, geo.outputs["Position"], 2.4, 8, 0.7), 0.42, 0.62)
+    amt = value_node(t, "Rock foam", 0.7)
+    a = mth(t, "MULTIPLY", mth(t, "MULTIPLY", band, lace), amt.outputs[0])
+    d = nd(t, "ShaderNodeBsdfDiffuse")
+    d.inputs["Color"].default_value = (0.80, 0.85, 0.86, 1)
+    mix = nd(t, "ShaderNodeMixShader")
+    t.links.new(a, mix.inputs["Fac"])
+    t.links.new(old, mix.inputs[1])
+    t.links.new(d.outputs[0], mix.inputs[2])
+    t.links.new(mix.outputs[0], out.inputs["Surface"])
+
+
+def dress_boat(root, zdeck):
+    """Break up the plain cabin: weathered paint, door, window frames, life ring, exhaust, crates of rope."""
+    cab = bpy.data.objects["Boat cabin"]
+    m = cab.data.materials[0]
+    t = m.node_tree
+    tc = nd(t, "ShaderNodeTexCoord")
+    mp = nd(t, "ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (3.0, 3.0, 0.5)
+    t.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    mix = nd(t, "ShaderNodeMix", data_type="RGBA")
+    t.links.new(sm_node(t, fbm(t, mp.outputs["Vector"], 2.0, 8, 0.7), 0.48, 0.75), mix.inputs["Factor"])
+    mix.inputs["A"].default_value, mix.inputs["B"].default_value = (0.56, 0.60, 0.56, 1), (0.22, 0.13, 0.07, 1)
+    t.links.new(mix.outputs["Result"], principled(m).inputs["Base Color"])
+    trim = material("Cabin trim", (0.03, 0.14, 0.34), roughness=0.45, coat=0.2)
+    dark = material("Boat iron", (0.05, 0.05, 0.05), metallic=0.7, roughness=0.5)
+    z = zdeck + 1.05
+    for y in (-0.985, 0.985):
+        for x in (-3.1, -2.2):
+            tube(f"Win frame {x} {y}", [(x - 0.30, y, z - 0.23), (x + 0.30, y, z - 0.23), (x + 0.30, y, z + 0.23), (x - 0.30, y, z + 0.23), (x - 0.30, y, z - 0.23)], 0.024, trim, root)
+    f = [(-1.51, -0.68, z - 0.19), (-1.51, 0.68, z - 0.19), (-1.51, 0.68, z + 0.30), (-1.51, -0.68, z + 0.30), (-1.51, -0.68, z - 0.19)]
+    tube("Front frame", f, 0.026, trim, root)
+    for y in (-0.22, 0.22):
+        tube(f"Front bar {y}", [(-1.51, y, z - 0.19), (-1.51, y, z + 0.30)], 0.020, trim, root)
+    ring_w, ring_o = material("Ring white", (0.8, 0.8, 0.76), roughness=0.6), material("Ring orange", (0.9, 0.22, 0.04), roughness=0.6)
+    for k in range(8):
+        a0 = 2 * math.pi * k / 8
+        pts = [(-1.44, 0.05 + 0.25 * math.cos(a0 + i * math.pi / 32), zdeck + 0.50 + 0.25 * math.sin(a0 + i * math.pi / 32)) for i in range(9)]
+        tube(f"Life ring {k}", pts, 0.055, ring_o if k % 2 else ring_w, root)
+    tube("Exhaust", [(-3.3, 0.5, zdeck + 1.6), (-3.3, 0.5, zdeck + 2.55), (-3.42, 0.5, zdeck + 2.7)], 0.05, dark, root)
+    rope = material("Coil rope", (0.42, 0.34, 0.22), roughness=0.95)
+    for cx, cy, r in ((0.55, -0.75, 0.26), (-0.4, 0.95, 0.22)):
+        pts = [(cx + (r - 0.012 * (i // 24)) * math.cos(i * math.pi / 12), cy + (r - 0.012 * (i // 24)) * math.sin(i * math.pi / 12), zdeck + 0.03 + 0.0019 * i) for i in range(120)]
+        tube(f"Coil {cx}", pts, 0.022, rope, root)
+
+
+def halo(lan, name):
+    """Soft glow of a flame in wet air: additive, brightest toward the centre."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     t = mat.node_tree
     for n_ in list(t.nodes):
         t.nodes.remove(n_)
     out = nd(t, "ShaderNodeOutputMaterial")
-    tc = nd(t, "ShaderNodeTexCoord")
-    ln = nd(t, "ShaderNodeVectorMath", operation="LENGTH")
-    t.links.new(tc.outputs["Object"], ln.inputs[0])
-    rr = mth(t, "DIVIDE", ln.outputs["Value"], r * 1.9)
-    band = mth(t, "MULTIPLY", sm_node(t, rr, 0.38, 0.55), mth(t, "SUBTRACT", 1.0, sm_node(t, rr, 0.7, 1.0)))
-    noise = fbm(t, tc.outputs["Object"], 1.6 / max(r, 1.0), 6, 0.6)
-    a = mth(t, "MULTIPLY", band, mth(t, "GREATER_THAN", noise, 0.42))
-    d = nd(t, "ShaderNodeBsdfDiffuse")
-    d.inputs["Color"].default_value = (0.9, 0.93, 0.93, 1)
+    lw = nd(t, "ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.5
+    core = mth(t, "POWER", mth(t, "SUBTRACT", 1.0, lw.outputs["Facing"], clamp=True), 4.0)
+    pw = value_node(t, "Halo", 0.0)
+    em = nd(t, "ShaderNodeEmission")
+    em.inputs["Color"].default_value = (1.0, 0.56, 0.18, 1)
+    t.links.new(mth(t, "MULTIPLY", core, pw.outputs[0]), em.inputs["Strength"])
     tr = nd(t, "ShaderNodeBsdfTransparent")
-    mix = nd(t, "ShaderNodeMixShader")
-    t.links.new(mth(t, "MULTIPLY", a, 0.7), mix.inputs["Fac"])
-    t.links.new(tr.outputs[0], mix.inputs[1])
-    t.links.new(d.outputs[0], mix.inputs[2])
-    t.links.new(mix.outputs[0], out.inputs["Surface"])
-    ob.data.materials.append(mat)
-    ob.visible_shadow = False
-    return ob
+    add = nd(t, "ShaderNodeAddShader")
+    t.links.new(tr.outputs[0], add.inputs[0])
+    t.links.new(em.outputs[0], add.inputs[1])
+    t.links.new(add.outputs[0], out.inputs["Surface"])
+    ob = ellipsoid(name, (0, 0, 0.15), (0.6, 0.6, 0.6), mat, lan["root"], 24, 12)
+    ob.visible_shadow = ob.visible_diffuse = False
+    return pw.outputs[0]
+
+
+def sun_ball():
+    m = bpy.data.materials.new("Sun ball")
+    m.use_nodes = True
+    t = m.node_tree
+    for n_ in list(t.nodes):
+        t.nodes.remove(n_)
+    em = nd(t, "ShaderNodeEmission", name="Sun glow")
+    em.inputs["Color"].default_value = (1.0, 0.50, 0.17, 1)
+    t.links.new(em.outputs[0], nd(t, "ShaderNodeOutputMaterial").inputs["Surface"])
+    ob = ellipsoid("Sun ball", (0, 0, 0), (210, 210, 200), m, None, 48, 24)
+    ob.visible_shadow = ob.visible_diffuse = False
+    return ob, em.inputs["Strength"]
 
 
 def sm_node(t, v, lo, hi):
@@ -281,9 +466,13 @@ def build(scene):
     boat.LIGHTHOUSE = LH
     R["beam_pivot"], R["beam_mat"], R["glass"], R["lamp"], R["lh_top"] = boat.make_lighthouse()
     banded_lighthouse()
-    rock("Lighthouse pedestal", (LH.x, LH.y, -1.6), (24, 20, 7), rock_material(), 77)
+    rm = wet_rock()
+    craggy("Lighthouse pedestal", (LH.x, LH.y, -1.6), (24, 20, 7), rm, 77)
+    for ob in bpy.data.objects:
+        if ob.name.startswith(("Headland", "Boulder")):
+            ob.data.materials[0] = rm
     for k, (x, y, sx) in enumerate(((24, 38, 4.0), (14, 46, 3.2), (34, 52, 2.6), (3, 56, 3.4), (30, 22, 2.2))):
-        rock(f"Shore rock {k}", (x, y, -0.7), (sx, sx * 0.85, sx * 0.6), rock_material(), 120 + k)
+        craggy(f"Shore rock {k}", (x, y, -0.7), (sx, sx * 0.85, sx * 0.6), rm, 120 + k)
     R["sand"] = P.make_sand()
     P.make_jetty()
     R["red_es"], R["red_light"] = red_lamp(R["boat"], R["zdeck"])
@@ -302,32 +491,43 @@ def build(scene):
     fl.location = (1.4, 0.0, R["zdeck"] + 5.2)
     fl.parent = R["boat"]
     R["bolt"] = bolt(Vector((LH.x + 6, LH.y + 4, 8.0)))
-    R["reef"] = rock_field()
-    for k, (x, y, r) in enumerate(R["reef"]):
-        foam_ring(f"Foam ring {k}", (x, y, 0.5), r)
+    R["reef"] = rock_field(rm)
+    rock_foam(R["sea"], R["reef"] + [(24, 38, 3.4), (14, 46, 2.7), (34, 52, 2.2), (30, 22, 1.8)])
+    dress_boat(R["boat"], R["zdeck"])
+    bpy.data.objects["Beam cone"].visible_glossy = False
+    bpy.data.objects["Beam cone"].visible_diffuse = False
+    R["halo"] = {x: halo(l, f"Halo {x:.0f}") for x, l in R["lanterns"].items()}
     R["sky"], R["sun"], R["flash"] = boat.make_sky(scene)
-    R["sky"].sun_disc = True
+    R["sky"].sun_disc = False
+    R["ball"], R["ball_es"] = sun_ball()
     mo = bpy.data.lights.new("Moon", "SUN")
     mo.angle, mo.color, mo.energy = math.radians(3), (0.55, 0.66, 1.0), 0.0
     R["moon"] = bpy.data.objects.new("Moon", mo)
     scene.collection.objects.link(R["moon"])
     R["moon"].rotation_euler = (math.radians(48), math.radians(12), math.radians(150))
     R["haze_amt"], R["haze_col"] = boat.finish(scene)
+    for n_ in scene.node_tree.nodes:
+        if n_.bl_idname == "CompositorNodeLensdist":
+            n_.inputs["Dispersion"].default_value = 0.002
     R["high"], R["low"] = boat.make_clouds()
     R["rig"] = bpy.data.objects.new("Rain rig", None)
     scene.collection.objects.link(R["rig"])
     R["rain"] = boat.make_rain(R["rig"])
     # people
-    R["son"] = PE.make_person("Son", 1.58, (0.95, 0.68, 0.04), (0.04, 0.06, 0.11), (0.50, 0.33, 0.22), (0.07, 0.07, 0.09))
-    R["dad"] = PE.make_person("Father", 1.74, (0.05, 0.09, 0.17), (0.28, 0.24, 0.17), (0.45, 0.29, 0.19), (0.62, 0.62, 0.58),
-                              beard=True, hair=(0.35, 0.33, 0.31), scarf=(0.55, 0.08, 0.06))
-    R["dad"]["root"].parent = R["boat"]
+    R["son"] = PE.make_person("Son", 1.68, (0.86, 0.52, 0.03), (0.035, 0.05, 0.085), (0.42, 0.25, 0.155), (0.07, 0.07, 0.09), hood=True)
+    R["dad"] = PE.make_person("Father", 1.74, (0.045, 0.075, 0.12), (0.16, 0.13, 0.09), (0.38, 0.22, 0.135), (0.30, 0.09, 0.06),
+                              beard=True, hair=(0.42, 0.40, 0.38), scarf=(0.45, 0.08, 0.05))
+    # the father rides on an anchor fixed to the boat until he has stepped ashore
+    R["deck_anchor"] = empty("Deck anchor", (0, 0, 0), R["boat"])
+    con = R["dad"]["root"].constraints.new("COPY_TRANSFORMS")
+    con.target = R["deck_anchor"]
     # hand lantern follows the son's right hand but stays upright
-    grip = empty("Grip", (0, 0, -0.14), R["son"]["wrR"])
+    grip = empty("Grip", (0, 0, -0.095), R["son"]["wrR"])
     anchor = empty("Hand anchor")
     cl = anchor.constraints.new("COPY_LOCATION")
     cl.target = grip
-    R["hand"] = P.make_lantern("Hand lantern", (0, 0, -0.34), anchor, False)
+    R["hand"] = P.make_lantern("Hand lantern", (0, 0, -0.36), anchor, False)
+    R["halo"]["hand"] = halo(R["hand"], "Halo hand")
     # birds
     R["birds"] = []
     rnd = random.Random(8)
@@ -353,15 +553,15 @@ def make_steps():
 
 # ---------------------------------------------------------------- people choreography
 def son_xy(t):
-    x = ramp(t, [(0, 30.0), (16.6, 30.0), (25, 19.0), (28.7, 19.0), (30.6, 17.6), (31.0, 16.9), (32.9, 13.1), (34.8, 9.3), (46, 9.3),
-                 (53, 40.0), (55, 40.8), (56.3, 41.85), (60, 41.85)])
+    x = ramp(t, [(0, 30.0), (16.6, 30.0), (25, 19.0), (28.7, 19.0), (30.6, 17.6), (31.0, 16.9), (32.9, 13.1), (34.8, 9.3), (45, 9.3),
+                 (49.9, 38.2), (52.5, 39.4), (55, 39.9), (55.01, 41.0), (57.0, 41.93), (60, 41.93)])
     lift = sum(pulse(t, tl - 0.55, 1.1, 0.25) for tl in LANTERN_T.values())
-    y = ramp(t, [(0, 0.2), (25, 0.5), (46, 0.5), (53, 0.7), (55.5, 1.3), (56.5, 1.45), (60, 1.45)]) + 0.3 * lift
+    y = ramp(t, [(0, 0.2), (25, 0.5), (45, 0.5), (50, 0.5), (55, 0.7), (55.01, -0.95), (57.0, -0.08), (60, -0.08)]) + 0.3 * lift
     return x, y, lift
 
 
 def son_yaw(t):
-    base = ramp(t, [(0, 0.5), (15, 0.5), (17.5, math.pi), (34.8, math.pi), (36.5, 0.35), (53, 0.35), (55, 1.2), (57, 1.57), (60, 1.57)])
+    base = ramp(t, [(0, 0.5), (15, 0.5), (17.5, math.pi), (34.8, math.pi), (36.5, 0.35), (55, 0.35), (55.01, 1.1), (57, 1.745), (60, 1.745)])
     return base - 0.8 * sum(pulse(t, tl - 0.55, 1.1, 0.25) for tl in LANTERN_T.values())
 
 
@@ -370,10 +570,16 @@ def son_z(x):
 
 
 def dad_local(t):
-    x = ramp(t, [(47.5, 0.9), (50, 3.0), (55.2, 3.0), (56.8, 2.25), (60, 2.25)])
-    y = ramp(t, [(47.5, 0.0), (55.2, 0.2), (56.8, 1.0), (60, 1.0)])
-    yaw = ramp(t, [(47.5, 0.0), (52, 0.35), (55.2, 0.35), (56.6, 1.45), (60, 1.57)])
-    return x, y, yaw
+    """On deck, in boat coordinates."""
+    x = ramp(t, [(47.5, 0.2), (51.5, 0.55), (55, 0.55)])
+    y = ramp(t, [(47.5, 0.0), (52, 0.35), (55, 0.55)])
+    return x, y, ramp(t, [(47.5, 0.0), (52, 0.35), (55, 0.5)])
+
+
+def dad_ashore(t):
+    x = ramp(t, [(55, 42.7), (57.0, 41.87), (60, 41.87)])
+    y = ramp(t, [(55, 1.25), (57.0, 0.25), (60, 0.25)])
+    return x, y, ramp(t, [(55, -2.35), (57, 1.745 - math.pi), (60, 1.745 - math.pi)])
 
 
 def mixt(a, b, w):
@@ -383,57 +589,58 @@ def mixt(a, b, w):
 Z3 = (0.0, 0.0, 0.0)
 
 
-def figure(rig, t, v, phase, arms, lean=0.0):
+def figure(rig, t, v, phase, arms, lean=0.0, side=0.0):
     k = rig["k"]
-    s = math.sin(phase)
-    A = min(0.62, 0.28 * v) if v > 0.15 else 0.0
-    P_ = {key: Z3 for key in ("hips", "spine", "neck", "head", "shR", "elR", "wrR", "shL", "elL", "wrL", "hpR", "knR", "hpL", "knL", "anR", "anL")}
-    breath = 0.012 * math.sin(t * 1.7 + (0 if k < 1.7 else 1.3))
-    P_["spine"] = (0.0, 0.03 + breath + 0.10 * min(1.0, v / 4.0) + lean, 0.0)
-    P_["head"] = (0.0, -0.03 - 0.5 * lean, 0.10 * math.sin(t * 0.37 + k))
-    P_["shR"], P_["shL"] = (0.10, 0.0, 0.0), (-0.10, 0.0, 0.0)
-    P_["elR"], P_["elL"] = (0.0, -0.18, 0.0), (0.0, -0.18, 0.0)
-    P_["loc:hips"] = (0.0, 0.0, 0.985 * k - 0.025 * k * (1 - abs(math.cos(phase))) * min(1.0, v / 1.5))
-    if A > 0:
-        P_["hpL"], P_["hpR"] = (0.0, -A * s, 0.0), (0.0, A * s, 0.0)
-        P_["knL"], P_["knR"] = (0.0, A * 1.3 * max(0.0, -s) + 0.05, 0.0), (0.0, A * 1.3 * max(0.0, s) + 0.05, 0.0)
-        P_["shL"], P_["shR"] = (-0.10, 0.7 * A * s, 0.0), (0.10, -0.7 * A * s, 0.0)
-        P_["elL"], P_["elR"] = (0.0, -0.25 - 0.4 * A, 0.0), (0.0, -0.25 - 0.4 * A, 0.0)
+    sn, cs = math.sin(phase), math.cos(phase)
+    go = sm((v - 0.10) / 0.5)
+    A = min(0.60, 0.16 + 0.22 * v) * go
+    P_ = {key: Z3 for key in ("hips", "spine", "neck", "head", "wrR", "wrL", "anR", "anL")}
+    breath = 0.012 * math.sin(t * 1.7 + (0 if k < 0.98 else 1.3))
+    sway = 0.025 * math.sin(t * 0.9 + k * 9)
+    P_["hips"] = (0.02 * sn * go, 0.0, 0.07 * sn * go)
+    P_["spine"] = (side + sway * 0.5, 0.03 + breath + 0.05 * min(1.0, v / 3.0) + lean, -0.10 * sn * go)
+    P_["head"] = (-side * 0.5, 0.02 - 0.4 * lean, 0.08 * math.sin(t * 0.37 + k))
+    for t_, m in (("R", -1), ("L", 1)):                      # m: which leg leads
+        P_["hp" + t_] = (m * 0.05, -A * m * sn - 0.03, m * 0.06)
+        P_["kn" + t_] = (0.0, 0.06 + 1.5 * A * max(0.0, m * cs), 0.0)
+        P_["an" + t_] = (-m * 0.05, -0.03 + 0.5 * A * m * sn, 0.0)
+        P_["sh" + t_] = (m * 0.16, 0.05 + 0.7 * A * m * sn, 0.0)
+        P_["el" + t_] = (0.0, -0.28 - 0.5 * A, 0.0)
+    P_["loc:hips"] = (0.0, 0.0, 0.93 * k - 0.82 * k * (1 - math.cos(A * sn)) * 0.9)
     for key, (w, val) in arms.items():
         if w > 0.001:
             P_[key] = mixt(P_[key], val, min(1.0, w))
     return P_
 
 
-SON_K = None
-
-
 def pose_son(rig, t, v, phase):
-    shade = sm((t - 6.5) / 0.8) * (1 - sm((t - 9.5) / 0.8))
-    hold = sm((t - 24.2) / 0.8) * (1 - sm((t - 55.0) / 0.4))
+    shade = sm((t - 6.2) / 0.9) * (1 - sm((t - 9.4) / 0.5))
+    hold = sm((t - 24.2) / 0.8) if t < 45 else 0.0
     lift = son_xy(t)[2]
-    hug = sm((t - 56.8) / 1.0)
+    hug = sm((t - 56.3) / 1.0)
+    wave = sm((t - 52.8) / 0.5) if t < 55 else 0.0
     arms = {
-        "shR": (max(shade, hold), mixt((0.2, -1.9, 0.0), (0.0, -0.5 - 0.35 * lift, 0.0), hold)),
-        "elR": (max(shade, hold), mixt((0.0, -1.9, 0.0), (0.0, -1.6 + 0.15 * lift, 0.0), hold)),
-        "shL": (hug, (-0.50, -1.30, 0.0)),
-        "elL": (hug, (0.0, -0.45, 0.0)),
+        "shR": (max(hold, hug), mixt((-0.05, -0.55 - 0.40 * lift, 0.0), (-0.22, -1.05, 0.0), hug)),
+        "elR": (max(hold, hug), mixt((0.0, -1.45 + 0.30 * lift, 0.0), (1.55, -0.10, 0.0), hug)),
+        "shL": (max(shade, hug, wave), mixt(mixt((0.55, -1.55, 0.0), (0.45, -2.75, 0.0), wave), (0.22, -1.05, 0.0), hug)),
+        "elL": (max(shade, hug, wave), mixt(mixt((-0.75, -1.75, 0.0), (0.30 * math.sin(t * 8), -0.35, 0.0), wave), (-1.55, -0.10, 0.0), hug)),
     }
-    arms["shR"] = (max(arms["shR"][0], hug), mixt(arms["shR"][1], (0.50, -1.30, 0.0), hug))
-    arms["elR"] = (max(arms["elR"][0], hug), mixt(arms["elR"][1], (0.0, -0.45, 0.0), hug))
-    return figure(rig, t, v, phase, arms, lean=0.16 * hug)
+    fig = figure(rig, t, v, phase, arms, lean=0.10 * hug, side=0.07 * hug)
+    if hold > 0 and 25 <= t < 30:                            # looks down at the flame
+        fig["head"] = (0.0, 0.28, -0.15)
+    return fig
 
 
 def pose_dad(rig, t, v, phase):
-    wave = sm((t - 52.3) / 0.6) * (1 - sm((t - 55.0) / 0.6))
-    hug = sm((t - 56.9) / 1.0)
+    wave = sm((t - 51.8) / 0.6) if t < 55 else 0.0
+    hug = sm((t - 56.3) / 1.0)
     arms = {
-        "shR": (max(wave, hug), mixt((0.1, -2.9, 0.0), (0.50, -1.30, 0.0), hug)),
-        "elR": (max(wave, hug), mixt((0.0, -0.5 + 0.35 * math.sin(t * 9), 0.0), (0.0, -0.45, 0.0), hug)),
-        "shL": (hug, (-0.50, -1.30, 0.0)),
-        "elL": (hug, (0.0, -0.45, 0.0)),
+        "shR": (max(wave, hug), mixt((-0.45, -2.75, 0.0), (-0.28, -1.45, 0.0), hug)),
+        "elR": (max(wave, hug), mixt((0.30 * math.sin(t * 8), -0.35, 0.0), (1.55, -0.10, 0.0), hug)),
+        "shL": (hug, (0.28, -1.40, 0.0)),
+        "elL": (hug, (-1.55, -0.10, 0.0)),
     }
-    return figure(rig, t, v, phase, arms, lean=0.16 * hug)
+    return figure(rig, t, v, phase, arms, lean=0.12 * hug, side=0.07 * hug)
 
 
 # ---------------------------------------------------------------- sea-synchronised boat
@@ -459,6 +666,13 @@ def sync_boat(scene, depsgraph=None):
         roll = max(-0.35, min(0.35, 0.85 * math.atan2(zp - zq, 3.4)))
         bt.location.z = 0.2 * (zc + zb + zs + zp + zq) + 0.03
         bt.rotation_euler = (roll, pitch, yaw)
+        cam, sh = scene.camera, STATE.get("shot_of", lambda: 0)()
+        if sh in (2, 4, 7, 8):
+            base = camera(sh, (scene.frame_current - 1) / FPS)[0]
+            hit = tree.ray_cast(Vector((base.x, base.y, 60.0)), Vector((0, 0, -1)), 120.0)
+            zw = hit[0].z if hit[0] is not None else 0.0
+            gap = base.z - (zw + 1.3)
+            cam.location.z = zw + 1.3 + (gap + math.sqrt(gap * gap + 0.4)) / 2      # smooth maximum
         bpy.context.view_layer.update()
     except Exception as exc:                            # fall back to a gentle bob so a render never fails
         t = (scene.frame_current - 1) / FPS
@@ -467,6 +681,16 @@ def sync_boat(scene, depsgraph=None):
 
 
 # ---------------------------------------------------------------- animation
+def fcurves_of(block):
+    """F-curves of a data-block on Blender 4.3 and on the layered actions of 5.x."""
+    ad = getattr(block, "animation_data", None)
+    if not ad or not ad.action:
+        return []
+    if hasattr(ad.action, "fcurves"):
+        return list(ad.action.fcurves)
+    return [fc for la in ad.action.layers for st in la.strips for bag in st.channelbags for fc in bag.fcurves]
+
+
 def animate(scene, R):
     def key(owner, attr, value, frame, idx=-1):
         if idx < 0:
@@ -533,16 +757,16 @@ def animate(scene, R):
         moving = sm((t - 8.0) / 1.0) * (1 - sm((t - 53.5) / 1.5))
         key(wake_v, "default_value", 0.9 * moving * max(0.0, 1 - 2.2 * storm), fr)
         # sea
-        for attr, val in (("time", t * 0.9 + 3.0), ("wave_scale", 0.25 + 2.8 * storm), ("choppiness", 0.8 + 0.7 * storm),
-                          ("foam_coverage", 0.35 * storm)):
+        for attr, val in (("time", t * 0.9 + 3.0), ("wave_scale", 0.25 + 2.8 * sea_state(sh, t, storm)), ("choppiness", 0.8 + 0.7 * storm),
+                          ("foam_coverage", 0.22 * sea_state(sh, t, storm))):
             setattr(ocean, attr, val)
             sea.keyframe_insert(f'modifiers["Ocean"].{attr}', frame=fr)
         key(sea_rough, "default_value", 0.035 + 0.03 * storm, fr)
-        far.location = (0, 0, -3.0 * storm)
+        far.location = (0, 0, -3.0 * sea_state(sh, t, storm))
         far.keyframe_insert("location", frame=fr)
         # sky, sun, moon, clouds
         el = math.radians(S["sun_el"])
-        dx, dy = (1.0, 0.35)
+        dx, dy = sun_dir(t)
         key(R["sky"], "sun_elevation", max(el, math.radians(-8)), fr)
         key(R["sky"], "sun_rotation", boat.sun_rot(dx, dy), fr)
         fl = flash_level(t)
@@ -555,23 +779,26 @@ def animate(scene, R):
         R["sun"].rotation_quaternion = (-sv).to_track_quat("-Z", "Y")
         R["sun"].keyframe_insert("rotation_quaternion", frame=fr)
         day = max(0.0, min(1.0, (S["sun_el"] + 2) / 8))
+        R["ball"].location = sv * 20000
+        R["ball"].keyframe_insert("location", frame=fr)
+        key(R["ball_es"], "default_value", 14.0 * (1 - storm) if S["sun_el"] > -1 else 0.0, fr)
         key(R["sun"].data, "energy", 2.0 * day * (1 - 0.8 * storm), fr)
         e = min(1.0, max(0.0, S["sun_el"] / 15))
         R["sun"].data.color = (1.0, 0.62 + 0.3 * e, 0.40 + 0.45 * e)
         R["sun"].data.keyframe_insert("color", frame=fr)
-        key(R["moon"].data, "energy", 0.5 * night * (1 - 0.5 * storm), fr)
+        key(R["moon"].data, "energy", 0.9 * night * (1 - 0.4 * storm), fr)
         key(hi["Cover"], "default_value", 0.42 + 0.2 * storm, fr)
         key(hi["Glow"], "default_value", (0.06 + 0.32 * day) * (1 - 0.7 * storm) * (1 - 0.8 * night), fr)
         key(hi["Drift"], "default_value", t * 0.01, fr)
         key(lo["Cover"], "default_value", min(0.95, storm * 1.05), fr)
         key(lo["Glow"], "default_value", 0.25 * (1 - 0.85 * night) + 1.6 * fl, fr)
         key(lo["Drift"], "default_value", 5 + t * 0.03, fr)
-        key(rain_v, "default_value", S["rain"], fr)
+        key(rain_v, "default_value", 0.7 * S["rain"], fr)
         rain_map.default_value = (0.0, t * 9.0, 0.0)
         rain_map.keyframe_insert("default_value", frame=fr)
         # lighthouse and lightning
         bl = beam_level(t)
-        key(beam_v, "default_value", bl, fr)
+        key(beam_v, "default_value", bl * (0.05 + 0.20 * max(night, 0.6 * storm)), fr)
         key(glass_es, "default_value", 30.0 * bl, fr)
         key(R["lamp"].data, "energy", 3.0e4 * bl, fr)
         R["beam_pivot"].rotation_euler = (0, 0, t * 2 * math.pi / 6.0)
@@ -588,43 +815,48 @@ def animate(scene, R):
             fk = 1.0 + 0.10 * math.sin(t * 17 + x) + 0.05 * math.sin(t * 31 + 2 * x)
             lan = R["lanterns"][x]
             key(principled(lan["flame"]).inputs["Emission Strength"], "default_value", 40.0 * on * fk, fr)
-            key(lan["light"].data, "energy", 30.0 * on * fk, fr)
+            key(lan["light"].data, "energy", 45.0 * on * fk, fr)
+            key(R["halo"][x], "default_value", on * fk * (9.0 if sh in (7, 8) else 0.35), fr)
         on = sm((t - HAND_LIGHT[0]) / (HAND_LIGHT[1] - HAND_LIGHT[0])) * (1 - sm((t - 57.0) / 1.0))
         fk = 1.0 + 0.10 * math.sin(t * 19) + 0.05 * math.sin(t * 29)
         key(principled(R["hand"]["flame"]).inputs["Emission Strength"], "default_value", 40.0 * on * fk, fr)
-        key(R["hand"]["light"].data, "energy", 30.0 * on * fk, fr)
+        key(R["hand"]["light"].data, "energy", (14.0 if sh == 5 else 30.0) * on * fk, fr)
+        key(R["halo"]["hand"], "default_value", 0.0 if sh == 5 else 0.35 * on * fk, fr)
+        key(principled(bpy.data.materials["Cabin window"]).inputs["Emission Strength"], "default_value", 0.15 + 3.0 * night, fr)
         # grading
         key(scene.view_settings, "exposure", S["exposure"], fr)
         key(R["haze_amt"].inputs[1], "default_value", S["haze"], fr)
-        key(R["haze_col"].inputs[2], "default_value", (*light_cols(night), 1), fr)
+        key(R["haze_col"].inputs[2], "default_value", (*haze_colour(t, night, storm), 1), fr)
         # people, keyed every second frame
         if fr % 2 == 1 or fr == TOTAL:
             sx, sy, _ = son_xy(t)
             sp = Vector((sx, sy, son_z(sx)))
-            v = 0.0 if son_prev is None else (sp - son_prev).length / (2 / FPS)
-            phase_s += 2 * math.pi * v / 1.5 * (2 / FPS)
+            v = 0.0 if son_prev is None or abs(t - 55) < 0.05 else (sp - son_prev).length / (2 / FPS)
+            phase_s += 2 * math.pi * v / 1.35 * (2 / FPS)
             son_prev = sp
             son["root"].location = sp
             son["root"].keyframe_insert("location", frame=fr)
             son["root"].rotation_euler = (0, 0, son_yaw(t))
             son["root"].keyframe_insert("rotation_euler", frame=fr)
             PE.set_pose(son, fr, pose_son(son, t, v, phase_s))
-            dx_, dy_, dyaw = dad_local(t)
-            dp = Vector((dx_, dy_, R["zdeck"]))
-            v = 0.0 if dad_prev is None else (dp - dad_prev).length / (2 / FPS)
-            phase_d += 2 * math.pi * v / 1.6 * (2 / FPS)
+            dx_, dy_, dyaw = dad_local(t) if t < 55 else dad_ashore(t)
+            dp = Vector((dx_, dy_, R["zdeck"] if t < 55 else P.LAND_Z))
+            v = 0.0 if dad_prev is None or abs(t - 55) < 0.05 else (dp - dad_prev).length / (2 / FPS)
+            phase_d += 2 * math.pi * v / 1.4 * (2 / FPS)
             dad_prev = dp
-            dad["root"].location = dp
-            dad["root"].keyframe_insert("location", frame=fr)
-            dad["root"].rotation_euler = (0, 0, dyaw)
-            dad["root"].keyframe_insert("rotation_euler", frame=fr)
-            vis = 1.0 if t >= 47.5 else 0.0
-            dad["root"].scale = (vis, vis, vis)
-            dad["root"].keyframe_insert("scale", frame=fr)
-            # lantern leaves the hand and rests on the bollard at 55 s
-            cons = R["hand"]["root"].parent.constraints[0]
-            cons.influence = 1.0 if t < 55.0 else 0.0
-            cons.keyframe_insert("influence", frame=fr)
+            who = R["deck_anchor"] if t < 55 else dad["root"]
+            who.location, who.rotation_euler = dp, (0, 0, dyaw)
+            who.keyframe_insert("location", frame=fr)
+            who.keyframe_insert("rotation_euler", frame=fr)
+            con = dad["root"].constraints[0]
+            con.influence = 1.0 if t < 55 else 0.0
+            con.keyframe_insert("influence", frame=fr)
+            PE.set_pose(dad, fr, pose_dad(dad, t, v, phase_d))
+            # after the last lantern the hand lantern stands on the landing stage
+            anchor = R["hand"]["root"].parent
+            anchor.location = (42.55, -1.0, P.LAND_Z + 0.36)
+            anchor.constraints[0].influence = 1.0 if t < 55.0 else 0.0
+            anchor.constraints[0].keyframe_insert("influence", frame=fr)
             # birds
             for b in R["birds"]:
                 inside = b["t0"] <= t <= b["t1"]
@@ -651,25 +883,25 @@ def animate(scene, R):
         for f, v in ((f0 - 1, 0.0), (f0, 1.0), (f1, 1.0), (f1 + 1, 0.0)):
             con.influence = v
             con.keyframe_insert("influence", frame=max(1, f))
-    action = scene.animation_data.action if scene.animation_data else None
-    for ob in bpy.data.objects:
-        ad = ob.animation_data
-        if ad and ad.action:
-            for fc in ad.action.fcurves:
+    for blk in (*bpy.data.objects, scene, *bpy.data.materials, *bpy.data.cameras, *bpy.data.lights, scene.world):
+        for owner in (blk, getattr(blk, "node_tree", None)):
+            for fc in fcurves_of(owner):
                 for kp in fc.keyframe_points:
                     kp.interpolation = "LINEAR"
-    for blk in (scene.world.node_tree, *bpy.data.materials, *bpy.data.cameras, *bpy.data.lights, scene):
-        tree = getattr(blk, "node_tree", None)
-        for ad in (getattr(blk, "animation_data", None), getattr(tree, "animation_data", None)):
-            if ad and ad.action:
-                for fc in ad.action.fcurves:
-                    for kp in fc.keyframe_points:
-                        kp.interpolation = "LINEAR"
     scene.frame_start, scene.frame_end = 1, TOTAL
+    # influences and the jump at 55 s must switch, not blend
+    for ob in (R["dad"]["root"], R["hand"]["root"].parent):
+        for fc in fcurves_of(ob):
+            if "influence" in fc.data_path:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "CONSTANT"
+    # focus on the flame in the close-up
+    d = cams[5][1]
+    d.dof.use_dof, d.dof.focus_distance, d.dof.aperture_fstop = True, 1.38, 4.0
 
 
 # ---------------------------------------------------------------- main
-DESIGN_T = {3: STRIKE + 0.06, 4: 21.85, 5: 27.6, 6: 33.2, 11: 57.6, 9: 47.8}
+DESIGN_T = {3: STRIKE + 0.06, 4: 21.85, 5: 28.6, 6: 33.2, 10: 53.4, 11: 58.2, 9: 47.8}
 
 
 def main():
@@ -704,7 +936,7 @@ def main():
     R = build(scene)
     make_steps()
     animate(scene, R)
-    STATE.update(sea=R["sea"], boat=R["boat"])
+    STATE.update(sea=R["sea"], boat=R["boat"], shot_of=lambda: min(N_SHOTS - 1, (scene.frame_current - 1) // int(SHOT_S * FPS)))
     bpy.app.handlers.frame_change_post.append(sync_boat)
     print(f"Scene built in {time.time() - t0:.1f}s, {scene.frame_end} frames, zdeck={R['zdeck']:.2f}", flush=True)
     out = a.out.resolve()

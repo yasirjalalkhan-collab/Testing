@@ -132,6 +132,7 @@ def make_lantern(name, loc, parent=None, hanging=True):
     lathe(name + " base", [(0.0, 0.0), (0.085, 0.0), (0.095, 0.02), (0.07, 0.05), (0.06, 0.07)], iron, seg=24, loc=(0, 0, 0)).parent = root
     ob = lathe(name + " globe", [(0.058, 0.07), (0.072, 0.10), (0.078, 0.16), (0.066, 0.22), (0.052, 0.26)], glass, seg=28)
     ob.parent = root
+    ob.visible_shadow = False                              # the flame must light the scene through the glass
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
         tube(name + f" bar {k}", [(0.07 * math.cos(a), 0.07 * math.sin(a), 0.05), (0.07 * math.cos(a), 0.07 * math.sin(a), 0.29)],
@@ -143,7 +144,9 @@ def make_lantern(name, loc, parent=None, hanging=True):
     ring.parent = root
     wick = lathe(name + " wick", [(0.012, 0.07), (0.010, 0.095)], iron, seg=8)
     wick.parent = root
-    fl = ellipsoid(name + " flame", (0, 0, 0.145), (0.022, 0.022, 0.060), flame, root, seg=16, rings=8)
+    lathe(name + " flame", [(0.0, 0.092), (0.011, 0.100), (0.017, 0.118), (0.0155, 0.140), (0.010, 0.166), (0.004, 0.188), (0.0, 0.200)], flame, seg=20).parent = root
+    for ob in [o for o in bpy.data.objects if o.name.startswith(name + " flame")]:
+        ob.visible_shadow = False
     ld = bpy.data.lights.new(name + " light", "POINT")
     ld.energy, ld.color, ld.shadow_soft_size = 0.0, (1.0, 0.62, 0.25), 0.03
     light = bpy.data.objects.new(name + " light", ld)
@@ -314,7 +317,8 @@ def make_sand():
     ob.location = (-350.0 - 6.0, 0.0, 0.0)
     for v in ob.data.vertices:
         gx = ob.location.x + v.co.x
-        v.co.z = 0.35 + min(150.0, max(0.0, -(gx + 6.0))) * 0.020
+        inland = max(0.0, -(gx + 6.0))
+        v.co.z = 0.35 + inland * 0.02 + 9.0 * smooth((inland - 25.0) / 90.0)
     tex = bpy.data.textures.new("Dunes", "CLOUDS")
     tex.noise_scale, tex.noise_depth = 40.0, 3
     dm = ob.modifiers.new("Dunes", "DISPLACE")
