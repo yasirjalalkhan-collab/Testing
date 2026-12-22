@@ -199,7 +199,7 @@ def make_person(name, height, jacket, trousers, skin_tone, cap, beard=False, hai
         J["toe" + tag] = ma.translation + Vector((0.16 * k, 0, -0.06 * k))
     arm = person_armature(name, rest, rig)
     z = hip_z
-    jac_m = cloth_material(name + " jacket", jacket, 0.42 if hood else 0.75, 60.0, folds=0.55, coat=0.25 if hood else 0.0)
+    jac_m = cloth_material(name + " jacket", jacket, 0.42 if hood else 0.75, 60.0, folds=0.32 if hood else 0.5, coat=0.15 if hood else 0.0)
     tro_m = cloth_material(name + " trousers", trousers, 0.8, 90.0, folds=0.6)
     skn_m = skin_material(name + " skin", skin_tone)
     boot_m = material(name + " boots", (0.025, 0.027, 0.03), roughness=0.35, coat=0.3)
@@ -214,8 +214,8 @@ def make_person(name, height, jacket, trousers, skin_tone, cap, beard=False, hai
             (z + 0.47 * k, 0.108 * k, 0.172 * k, 0.0), (z + 0.525 * k, 0.078 * k, 0.110 * k, -0.004 * k), (z + 0.56 * k, 0.066 * k, 0.072 * k, 0.0)])
     for t in "RL":
         s = -1 if t == "R" else 1
-        V.ball(J["sh" + t] + Vector((0, -s * 0.012 * k, 0.0)), (0.075 * k, 0.075 * k, 0.072 * k))
-        V.limb(J["sh" + t], J["el" + t], 0.066 * k, 0.056 * k)
+        V.ball(J["sh" + t] + Vector((0, -s * 0.020 * k, -0.006 * k)), (0.064 * k, 0.064 * k, 0.060 * k))
+        V.limb(J["sh" + t], J["el" + t], 0.058 * k, 0.054 * k)
         V.limb(J["el" + t], J["el" + t].lerp(J["wr" + t], 0.93), 0.057 * k, 0.050 * k, 0.08)
     ob = V.build(name + " jacket mesh", jac_m, 0.011, 5, wrinkle=0.030, scale=0.13)
     skin(ob, arm, {"hips": (J["hips"] - Vector((0, 0, 0.18 * k)), J["hips"]), "spine": (J["hips"] + Vector((0, 0, 0.05 * k)), J["neck"]),
@@ -223,7 +223,7 @@ def make_person(name, height, jacket, trousers, skin_tone, cap, beard=False, hai
     parts.append(ob)
     # placket, pocket flaps and hem band give the coat its cut
     V = Volume()
-    pts = [Vector((0.152 * k, 0, z - 0.15 * k)), Vector((0.152 * k, 0, z + 0.10 * k)), Vector((0.159 * k, 0, z + 0.28 * k)), Vector((0.118 * k, 0, z + 0.45 * k))]
+    pts = [Vector((0.152 * k, 0, z - 0.15 * k)), Vector((0.152 * k, 0, z + 0.10 * k)), Vector((0.159 * k, 0, z + 0.28 * k)), Vector((0.146 * k, 0, z + 0.385 * k))]
     for a, b in zip(pts, pts[1:]):
         V.limb(a, b, 0.011 * k, 0.011 * k, 0)
     for s in (-1, 1):
@@ -321,16 +321,20 @@ def make_person(name, height, jacket, trousers, skin_tone, cap, beard=False, hai
             for j in range(nu + 1):
                 a = math.radians(52) + (2 * math.pi - 2 * math.radians(52)) * j / nu
                 flare = 1.0 + 0.10 * max(0.0, math.cos(a))
-                low = max(0.0, (i / nv - 0.62)) * 0.10
-                verts.append(tuple(H(-0.012 + 0.128 * math.sin(th) * math.cos(a) * flare - low * 0.2, 0.112 * math.sin(th) * math.sin(a) * (1 + low * 2),
-                                     0.112 + 0.138 * math.cos(th) + 0.014 * math.cos(a) * math.sin(th))))
+                low = max(0.0, (i / nv - 0.62)) * 0.36
+                back = max(0.0, -math.cos(a)) ** 2 * math.sin(th) ** 2
+                verts.append(tuple(H(-0.012 + 0.128 * math.sin(th) * math.cos(a) * flare - low * 0.25 - 0.030 * back, 0.112 * math.sin(th) * math.sin(a) * (1 + low * 2),
+                                     0.112 + 0.138 * math.cos(th) + 0.014 * math.cos(a) * math.sin(th) + 0.030 * back - 0.25 * low * max(0.0, -math.cos(a)))))
         for i in range(nv):
             for j in range(nu):
                 q = i * (nu + 1) + j
                 faces.append((q, q + 1, q + nu + 2, q + nu + 1))
         ob = mesh_object(name + " hood", verts, faces, [jac_m], smooth=True)
         ob.modifiers.new("Thick", "SOLIDIFY").thickness = 0.008
-        ob.modifiers.new("Round", "SUBSURF").render_levels = 1
+        tex = bpy.data.textures.new(name + " hood folds", "CLOUDS")
+        tex.noise_scale, tex.noise_depth = 0.07, 2
+        dm = ob.modifiers.new("Folds", "DISPLACE")
+        dm.texture, dm.strength = tex, 0.022
         skin(ob, arm, {"head": (H(0, 0, 0.0), H(0, 0, 0.2)), "spine": (J["neck"] - Vector((0, 0, 0.10 * k)), J["neck"] - Vector((0, 0, 0.02 * k)))}, 3)
         parts.append(ob)
     else:                                                                          # knitted cap with a rolled brim

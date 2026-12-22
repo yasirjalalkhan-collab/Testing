@@ -276,7 +276,7 @@ def make_palm(name, base, height, lean, seed):
             ff += [(a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)]
         fr = mesh_object(f"{name} frond {k}", fv, ff, [leaf], smooth=True)
         wm = fr.modifiers.new("Wind", "WAVE")
-        wm.height, wm.width, wm.speed, wm.narrowness = 0.10, 1.4, 0.45 + 0.1 * (k % 3), 1.5
+        wm.height, wm.width, wm.speed, wm.narrowness = 0.10, 1.4, 0.12 + 0.03 * (k % 3), 1.5
         wm.time_offset = rnd.uniform(0, 6)
         wm.use_normal = True
         wm.use_x, wm.use_y = (abs(math.cos(yaw)) > 0.5), (abs(math.sin(yaw)) >= 0.5)
@@ -298,12 +298,21 @@ def make_flag(name, loc, height, colour, parent=None, size=(0.9, 0.55), pole=Tru
             faces.append((a, a + 1, a + ny + 2, a + ny + 1))
     cloth = mesh_object(name + " cloth", verts, faces, [m], smooth=True)
     cloth.modifiers.new("Thick", "SOLIDIFY").thickness = 0.004
-    wm = cloth.modifiers.new("Flutter", "WAVE")
-    wm.use_x, wm.use_y = True, False
-    wm.height, wm.width, wm.speed, wm.narrowness = 0.09, 0.5, speed, 1.0
-    wm.use_normal_x = True
-    wm.start_position_x, wm.start_position_y = loc[0], loc[1]
-    wm.falloff_radius, wm.use_cyclic = 0.0, False
+    # wind: a noise field streaming along the cloth, pinned at the pole
+    vg = cloth.vertex_groups.new(name="free")
+    for i in range(nx + 1):
+        vg.add([i * (ny + 1) + j for j in range(ny + 1)], (i / nx) ** 0.8, "REPLACE")
+    field = empty(name + " wind", loc, parent)
+    for f in (1, 1441):
+        field.location = (loc[0], loc[1] + speed * (f - 1) / 24.0, loc[2] - 0.15 * (f - 1) / 24.0)
+        field.keyframe_insert("location", frame=f)
+    tex = bpy.data.textures.new(name + " gust", "CLOUDS")
+    tex.noise_scale, tex.noise_depth = 0.42 * size[0], 1
+    cloth.modifiers.new("Soft", "SUBSURF").render_levels = 2
+    dm = cloth.modifiers.new("Flutter", "DISPLACE")
+    dm.texture, dm.texture_coords, dm.texture_coords_object = tex, "OBJECT", field
+    dm.direction, dm.strength, dm.mid_level, dm.vertex_group = "X", 0.75 * size[0], 0.5, "free"
+    cloth.modifiers.move(0, len(cloth.modifiers) - 1)
     cloth.parent = parent
     return cloth
 
@@ -320,9 +329,9 @@ def make_sand():
         inland = max(0.0, -(gx + 6.0))
         v.co.z = 0.35 + inland * 0.02 + 9.0 * smooth((inland - 25.0) / 90.0)
     tex = bpy.data.textures.new("Dunes", "CLOUDS")
-    tex.noise_scale, tex.noise_depth = 40.0, 3
+    tex.noise_scale, tex.noise_depth = 16.0, 4
     dm = ob.modifiers.new("Dunes", "DISPLACE")
-    dm.texture, dm.strength, dm.texture_coords, dm.mid_level = tex, 1.0, "GLOBAL", 0.45
+    dm.texture, dm.strength, dm.texture_coords, dm.mid_level = tex, 2.2, "GLOBAL", 0.40
     mat = material("Beach sand", (0.42, 0.35, 0.25), roughness=0.95)
     t = mat.node_tree
     p = principled(mat)
@@ -331,10 +340,17 @@ def make_sand():
     t.links.new(tc.outputs["Object"], sep.inputs[0])
     fine = fbm(t, tc.outputs["Object"], 18.0, 6, 0.6)
     col = nd(t, "ShaderNodeValToRGB")
-    col.color_ramp.elements[0].color = (0.20, 0.16, 0.11, 1)
-    col.color_ramp.elements[1].color = (0.52, 0.44, 0.32, 1)
+    col.color_ramp.elements[0].color = (0.10, 0.078, 0.052, 1)
+    col.color_ramp.elements[1].color = (0.27, 0.215, 0.145, 1)
     t.links.new(mth(t, "ADD", 0.35, mth(t, "MULTIPLY", fine, 0.55)), col.inputs[0])
-    t.links.new(col.outputs["Color"], p.inputs["Base Color"])
+    green = nd(t, "ShaderNodeMix", data_type="RGBA")             # scrub and wrack darken the dunes in patches
+    pm = nd(t, "ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+    pm.inputs["From Min"].default_value, pm.inputs["From Max"].default_value = 0.46, 0.60
+    t.links.new(fbm(t, tc.outputs["Object"], 0.09, 8, 0.65), pm.inputs["Value"])
+    t.links.new(pm.outputs["Result"], green.inputs["Factor"])
+    t.links.new(col.outputs["Color"], green.inputs["A"])
+    green.inputs["B"].default_value = (0.045, 0.050, 0.025, 1)
+    t.links.new(green.outputs["Result"], p.inputs["Base Color"])
     bump = nd(t, "ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.35
     bump.inputs["Distance"].default_value = 0.02
@@ -347,3 +363,30 @@ def make_sand():
     ob.data.materials.append(mat)
     smooth_all(ob)
     return ob
+
+
+def make_scrub(n=260, seed=5):
+    """Low salt-bush on the dunes, one mesh of many small leaves, set on the displaced beach."""
+    rnd = random.Random(seed)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    beach = bpy.data.objects["Beach"].evaluated_get(dg)
+    verts, faces = [], []
+    for _ in range(n):
+        x, y = -11 - 120 * rnd.random() ** 1.4, rnd.uniform(-130, 150)
+        ok, hit, _n, _f = beach.ray_cast(beach.matrix_world.inverted() @ Vector((x, y, 60)), Vector((0, 0, -1)))
+        if not ok:
+            continue
+        z = (beach.matrix_world @ hit).z
+        r = rnd.uniform(0.5, 1.7)
+        for _k in range(int(110 * r)):
+            a, e = rnd.uniform(0, 2 * math.pi), math.asin(rnd.random() ** 0.8)
+            q = r * rnd.uniform(0.55, 1.0)
+            c = Vector((x + q * math.cos(a) * math.cos(e), y + q * math.sin(a) * math.cos(e), z + 0.75 * q * math.sin(e)))
+            u = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(0.1, 1.2))).normalized() * rnd.uniform(0.10, 0.24)
+            w = u.cross(Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0.3))).normalized() * 0.045
+            m = len(verts)
+            verts += [tuple(c - w), tuple(c + w), tuple(c + u)]
+            faces.append((m, m + 1, m + 2))
+    mat = material("Salt bush", (0.055, 0.075, 0.030), roughness=0.8)
+    return mesh_object("Scrub", verts, faces, [mat])

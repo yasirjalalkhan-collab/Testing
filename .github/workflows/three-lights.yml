@@ -197,7 +197,7 @@ jobs:
           chain="[0:v]"
           for i in $(seq 1 12); do
             inputs+=(-loop 1 -i "subs/s$i.png")
-            s=$(( (i - 1) * 5 )); a=$(echo "$s + 0.4" | bc -l); b=$(echo "$s + 4.6" | bc -l)
+            s=$(( (i - 1) * 5 )); a=$s.5; b=$((s + 4)).6
             chain="${chain}[$i:v]overlay=0:0:enable='between(t,$a,$b)':shortest=0[v$i];[v$i]"
           done
           chain="${chain}format=yuv420p[out]"

@@ -88,8 +88,8 @@ def world_state(t):
         storm=storm,
         rain=ramp(t, [(0, 0), (9, 0), (12, 0.5), (15, 1), (45, 1), (50, 0.6), (54, 0.15), (57, 0)]),
         night=ramp(t, [(0, 0), (9.9, 0), (12.5, 0.55), (15, 0.95), (44, 0.95), (47, 0.7), (50, 0.35), (53, 0.05), (55, 0)]),
-        sun_el=ramp(t, [(0, 3.0), (5, 1.0), (9.9, 0.3), (12, -3), (15, -10), (44, -14), (48, -9), (52, -4), (55, -1), (57, 1.8), (60, 7)]),
-        exposure=ramp(t, [(0, 0.35), (5, 0.55), (9.9, 0.9), (10, 0.7), (15, 0.9), (20, 1.5), (25, 1.35), (30, 1.4),
+        sun_el=ramp(t, [(0, 3.0), (5, 1.0), (9.9, 0.3), (12, -3), (15, -10), (44, -14), (48, -9), (52, -4), (55, -1), (57, 1.1), (60, 2.8)]),
+        exposure=ramp(t, [(0, 0.35), (5, 0.55), (9.9, 0.9), (10, 1.6), (14.9, 1.9), (15, 1.0), (19.9, 1.2), (20, 1.5), (25, 1.35), (30, 1.4),
                           (40, 1.6), (45, 1.6), (50, 1.5), (54.9, 1.1), (55, 0.5), (60, 0.25)]),
         haze=ramp(t, [(0, 0.22), (10, 0.3), (12, 0.6), (45, 0.5), (55, 0.25), (60, 0.2)]),
     )
@@ -121,7 +121,7 @@ def haze_colour(t, night, storm):
 
 
 def sun_dir(t):
-    return (-0.05, 1.0) if t < 10 else (1.0, 0.35)          # sunset behind the lighthouse, sunrise over the open sea
+    return (0.12, 1.0) if t < 10 else (1.0, 0.35)          # sunset behind the lighthouse, sunrise over the open sea
 
 
 def sea_state(sh, t, storm):
@@ -159,7 +159,7 @@ def camera(sh, t):
         return B + fwd * (24 - 3 * u) + side * 17 + up(2.8), B + up(3.0), 38
     if sh == 5:
         L = STATE.get("hand_at", Vector((18.54, 0.66, 3.50)))
-        return Vector((17.32 - 0.12 * u, 0.12, 3.72 + 0.03 * u)), L + Vector((0.0, -0.03, 0.05)), 42
+        return Vector((17.30 - 0.10 * u, 0.16, 3.62 + 0.03 * u)), L + Vector((0.0, -0.07, -0.02)), 60
     if sh == 6:
         x = ramp(t, [(30, 17.3), (31, 16.6), (32.9, 12.8), (34.8, 9.0), (35, 9.0)])
         return Vector((x + 5.2, -2.7, 3.6)), Vector((x - 3.0, 0.9, 3.65)), 32
@@ -418,7 +418,7 @@ def halo(lan, name):
     out = nd(t, "ShaderNodeOutputMaterial")
     lw = nd(t, "ShaderNodeLayerWeight")
     lw.inputs["Blend"].default_value = 0.5
-    core = mth(t, "POWER", mth(t, "SUBTRACT", 1.0, lw.outputs["Facing"], clamp=True), 4.0)
+    core = mth(t, "POWER", mth(t, "SUBTRACT", 1.0, lw.outputs["Facing"], clamp=True), 7.0)
     pw = value_node(t, "Halo", 0.0)
     em = nd(t, "ShaderNodeEmission")
     em.inputs["Color"].default_value = (1.0, 0.56, 0.18, 1)
@@ -428,7 +428,7 @@ def halo(lan, name):
     t.links.new(tr.outputs[0], add.inputs[0])
     t.links.new(em.outputs[0], add.inputs[1])
     t.links.new(add.outputs[0], out.inputs["Surface"])
-    ob = ellipsoid(name, (0, 0, 0.15), (0.6, 0.6, 0.6), mat, lan["root"], 24, 12)
+    ob = ellipsoid(name, (0, 0, 0.15), (0.5, 0.5, 0.5), mat, lan["root"], 24, 12)
     ob.visible_shadow = ob.visible_diffuse = False
     return pw.outputs[0]
 
@@ -440,7 +440,7 @@ def sun_ball():
     for n_ in list(t.nodes):
         t.nodes.remove(n_)
     em = nd(t, "ShaderNodeEmission", name="Sun glow")
-    em.inputs["Color"].default_value = (1.0, 0.50, 0.17, 1)
+    em.inputs["Color"].default_value = (1.0, 0.33, 0.07, 1)
     t.links.new(em.outputs[0], nd(t, "ShaderNodeOutputMaterial").inputs["Surface"])
     ob = ellipsoid("Sun ball", (0, 0, 0), (210, 210, 200), m, None, 48, 24)
     ob.visible_shadow = ob.visible_diffuse = False
@@ -474,6 +474,7 @@ def build(scene):
     for k, (x, y, sx) in enumerate(((24, 38, 4.0), (14, 46, 3.2), (34, 52, 2.6), (3, 56, 3.4), (30, 22, 2.2))):
         craggy(f"Shore rock {k}", (x, y, -0.7), (sx, sx * 0.85, sx * 0.6), rm, 120 + k)
     R["sand"] = P.make_sand()
+    P.make_scrub()
     P.make_jetty()
     R["red_es"], R["red_light"] = red_lamp(R["boat"], R["zdeck"])
     R["lanterns"] = {}
@@ -499,6 +500,7 @@ def build(scene):
     R["halo"] = {x: halo(l, f"Halo {x:.0f}") for x, l in R["lanterns"].items()}
     R["sky"], R["sun"], R["flash"] = boat.make_sky(scene)
     R["sky"].sun_disc = False
+    R["sun"].visible_glossy = False
     R["ball"], R["ball_es"] = sun_ball()
     mo = bpy.data.lights.new("Moon", "SUN")
     mo.angle, mo.color, mo.energy = math.radians(3), (0.55, 0.66, 1.0), 0.0
@@ -510,6 +512,18 @@ def build(scene):
         if n_.bl_idname == "CompositorNodeLensdist":
             n_.inputs["Dispersion"].default_value = 0.002
     R["high"], R["low"] = boat.make_clouds()
+    for n_ in R["high"].node_tree.nodes:
+        if n_.bl_idname == "ShaderNodeTexNoise":
+            n_.inputs["Scale"].default_value, n_.inputs["Detail"].default_value = 0.0011, 9.0
+        if n_.bl_idname == "ShaderNodeVectorMath":
+            n_.inputs[1].default_value = (120.0, 0.0, 0.0)
+    comp = scene.node_tree.nodes.get("Composite")
+    if comp:
+        hs = scene.node_tree.nodes.new("CompositorNodeHueSat")
+        hs.inputs["Saturation"].default_value = 1.18
+        src = comp.inputs["Image"].links[0].from_socket
+        scene.node_tree.links.new(src, hs.inputs["Image"])
+        scene.node_tree.links.new(hs.outputs["Image"], comp.inputs["Image"])
     R["rig"] = bpy.data.objects.new("Rain rig", None)
     scene.collection.objects.link(R["rig"])
     R["rain"] = boat.make_rain(R["rig"])
@@ -781,14 +795,21 @@ def animate(scene, R):
         day = max(0.0, min(1.0, (S["sun_el"] + 2) / 8))
         R["ball"].location = sv * 20000
         R["ball"].keyframe_insert("location", frame=fr)
-        key(R["ball_es"], "default_value", 14.0 * (1 - storm) if S["sun_el"] > -1 else 0.0, fr)
+        key(R["ball_es"], "default_value", 6.0 * (1 - storm) if S["sun_el"] > -1 else 0.0, fr)
         key(R["sun"].data, "energy", 2.0 * day * (1 - 0.8 * storm), fr)
         e = min(1.0, max(0.0, S["sun_el"] / 15))
         R["sun"].data.color = (1.0, 0.62 + 0.3 * e, 0.40 + 0.45 * e)
         R["sun"].data.keyframe_insert("color", frame=fr)
-        key(R["moon"].data, "energy", 0.9 * night * (1 - 0.4 * storm), fr)
-        key(hi["Cover"], "default_value", 0.42 + 0.2 * storm, fr)
-        key(hi["Glow"], "default_value", (0.06 + 0.32 * day) * (1 - 0.7 * storm) * (1 - 0.8 * night), fr)
+        key(R["moon"].data, "energy", (1.5 if sh in (2, 4) else 1.0) * max(night, 0.7 if sh == 2 else 0.0) * (1 - 0.4 * storm), fr)
+        f_ = tg_ - cp
+        az = math.atan2(f_.y, f_.x) + math.radians(-55 if sh in (2, 6, 7) else 55)
+        if fr == 1 + int(sh * SHOT_S * FPS):
+            R["moon_q"] = Vector((math.cos(az), math.sin(az), -0.75)).to_track_quat("-Z", "Y")
+        R["moon"].rotation_mode = "QUATERNION"
+        R["moon"].rotation_quaternion = R["moon_q"]
+        R["moon"].keyframe_insert("rotation_quaternion", frame=fr)
+        key(hi["Cover"], "default_value", 0.50 + 0.12 * storm, fr)
+        key(hi["Glow"], "default_value", (0.10 + 0.42 * day) * (1 - 0.7 * storm) * (1 - 0.8 * night), fr)
         key(hi["Drift"], "default_value", t * 0.01, fr)
         key(lo["Cover"], "default_value", min(0.95, storm * 1.05), fr)
         key(lo["Glow"], "default_value", 0.25 * (1 - 0.85 * night) + 1.6 * fl, fr)
@@ -798,7 +819,7 @@ def animate(scene, R):
         rain_map.keyframe_insert("default_value", frame=fr)
         # lighthouse and lightning
         bl = beam_level(t)
-        key(beam_v, "default_value", bl * (0.05 + 0.20 * max(night, 0.6 * storm)), fr)
+        key(beam_v, "default_value", bl * (0.05 + 0.13 * max(night, 0.6 * storm)) * (sh in (0, 1, 3, 9)), fr)
         key(glass_es, "default_value", 30.0 * bl, fr)
         key(R["lamp"].data, "energy", 3.0e4 * bl, fr)
         R["beam_pivot"].rotation_euler = (0, 0, t * 2 * math.pi / 6.0)
@@ -816,12 +837,12 @@ def animate(scene, R):
             lan = R["lanterns"][x]
             key(principled(lan["flame"]).inputs["Emission Strength"], "default_value", 40.0 * on * fk, fr)
             key(lan["light"].data, "energy", 45.0 * on * fk, fr)
-            key(R["halo"][x], "default_value", on * fk * (9.0 if sh in (7, 8) else 0.35), fr)
+            key(R["halo"][x], "default_value", on * fk * (5.0 if sh in (7, 8) else 0.03), fr)
         on = sm((t - HAND_LIGHT[0]) / (HAND_LIGHT[1] - HAND_LIGHT[0])) * (1 - sm((t - 57.0) / 1.0))
         fk = 1.0 + 0.10 * math.sin(t * 19) + 0.05 * math.sin(t * 29)
-        key(principled(R["hand"]["flame"]).inputs["Emission Strength"], "default_value", 40.0 * on * fk, fr)
-        key(R["hand"]["light"].data, "energy", (14.0 if sh == 5 else 30.0) * on * fk, fr)
-        key(R["halo"]["hand"], "default_value", 0.0 if sh == 5 else 0.35 * on * fk, fr)
+        key(principled(R["hand"]["flame"]).inputs["Emission Strength"], "default_value", (12.0 if sh == 5 else 40.0) * on * fk, fr)
+        key(R["hand"]["light"].data, "energy", (6.0 if sh == 5 else 30.0) * on * fk, fr)
+        key(R["halo"]["hand"], "default_value", 0.0 if sh == 5 else 0.03 * on * fk, fr)
         key(principled(bpy.data.materials["Cabin window"]).inputs["Emission Strength"], "default_value", 0.15 + 3.0 * night, fr)
         # grading
         key(scene.view_settings, "exposure", S["exposure"], fr)
