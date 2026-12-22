@@ -209,7 +209,7 @@ def make_person(name, height, jacket, trousers, skin_tone, cap, beard=False, hai
 
     # jacket: body, shoulders and sleeves in one surface
     V = Volume()
-    V.loft([(z - 0.17 * k, 0.150 * k, 0.205 * k, 0.0), (z - 0.05 * k, 0.142 * k, 0.195 * k, 0.0), (z + 0.10 * k, 0.144 * k, 0.194 * k, 0.004 * k),
+    V.loft([(z - 0.17 * k, 0.172 * k, 0.226 * k, 0.0), (z - 0.05 * k, 0.156 * k, 0.210 * k, 0.0), (z + 0.10 * k, 0.144 * k, 0.194 * k, 0.004 * k),
             (z + 0.26 * k, 0.147 * k, 0.200 * k, 0.010 * k), (z + 0.38 * k, 0.142 * k, 0.203 * k, 0.008 * k),
             (z + 0.47 * k, 0.108 * k, 0.172 * k, 0.0), (z + 0.525 * k, 0.078 * k, 0.110 * k, -0.004 * k), (z + 0.56 * k, 0.066 * k, 0.072 * k, 0.0)])
     for t in "RL":

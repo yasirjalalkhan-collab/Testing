@@ -20,9 +20,9 @@ LH = Vector((8.0, 100.0, 0.0))                          # lighthouse on the rock
 STRIKE = 16.6                                           # lightning strike (s)
 RED = (20.6, 21.7, 22.8)                                # boat's three red flashes
 HAND_LIGHT = (26.0, 28.5)                               # hand lantern ignition
-LANTERN_T = dict(zip(P.LANTERN_X[::-1], (31.0, 32.9, 34.8)))   # nearest post first
+LANTERN_T = dict(zip(P.LANTERN_X[::-1], (30.9, 32.5, 34.1)))   # nearest post first
 BOAT_KEYS = [(0, (310, 240)), (10, (250, 190)), (15, (228, 172)), (20, (204, 152)), (25, (180, 132)), (30, (156, 114)),
-             (35, (132, 96)), (40, (106, 77)), (45, (80, 58)), (50, (62, 25)), (52.5, (53, 9)), (55, (44.1, 3.55)), (60, (44.1, 3.55))]
+             (35, (132, 96)), (40, (106, 77)), (45, (80, 58)), (50, (60, 17)), (52.5, (52.5, 7.6)), (55, (44.1, 3.55)), (60, (44.1, 3.55))]
 SONG = "Three Lights"
 
 
@@ -82,14 +82,14 @@ def boat_yaw(t):
 
 # ---------------------------------------------------------------- scene state over time
 def world_state(t):
-    storm = ramp(t, [(0, 0.0), (5, 0.0), (9, 0.12), (10, 0.35), (15, 0.75), (17, 0.85), (42, 0.82), (45, 0.55), (50, 0.4),
+    storm = ramp(t, [(0, 0.0), (5, 0.0), (9.95, 0.08), (10.0, 0.72), (15, 0.82), (17, 0.85), (42, 0.82), (45, 0.55), (50, 0.4),
                      (54, 0.25), (58, 0.08), (60, 0.05)])
     return dict(
         storm=storm,
-        rain=ramp(t, [(0, 0), (9, 0), (12, 0.5), (15, 1), (45, 1), (50, 0.6), (54, 0.15), (57, 0)]),
-        night=ramp(t, [(0, 0), (9.9, 0), (12.5, 0.55), (15, 0.95), (44, 0.95), (47, 0.7), (50, 0.35), (53, 0.05), (55, 0)]),
-        sun_el=ramp(t, [(0, 3.0), (5, 1.0), (9.9, 0.3), (12, -3), (15, -10), (44, -14), (48, -9), (52, -4), (55, -1), (57, 1.1), (60, 2.8)]),
-        exposure=ramp(t, [(0, 0.35), (5, 0.55), (9.9, 0.9), (10, 1.6), (14.9, 1.9), (15, 1.0), (19.9, 1.2), (20, 1.5), (25, 1.35), (30, 1.4),
+        rain=ramp(t, [(0, 0), (9.95, 0), (10.0, 0.75), (15, 1), (45, 1), (50, 0.6), (54, 0.15), (57, 0)]),
+        night=ramp(t, [(0, 0), (9.95, 0), (10.0, 0.45), (13, 0.62), (15, 0.95), (44, 0.95), (47, 0.7), (50, 0.35), (53, 0.05), (55, 0)]),
+        sun_el=ramp(t, [(0, 3.0), (5, 1.0), (9.95, 0.3), (10.0, -3), (12, -4), (15, -10), (44, -14), (48, -9), (52, -4), (55, -1), (57, 1.1), (60, 2.8)]),
+        exposure=ramp(t, [(0, 0.35), (5, 0.55), (9.95, 0.9), (10.0, 1.7), (14.9, 1.9), (15, 1.0), (19.9, 1.2), (20, 1.5), (25, 1.35), (30, 1.4),
                           (40, 1.6), (45, 1.6), (50, 1.5), (54.9, 1.1), (55, 0.5), (60, 0.25)]),
         haze=ramp(t, [(0, 0.22), (10, 0.3), (12, 0.6), (45, 0.5), (55, 0.25), (60, 0.2)]),
     )
@@ -114,7 +114,7 @@ def flash_level(t):
 
 
 def haze_colour(t, night, storm):
-    warm = ramp(t, [(0, (0.95, 0.46, 0.24)), (9, (0.62, 0.34, 0.32)), (12, (0.17, 0.20, 0.25)), (50, (0.20, 0.24, 0.32)),
+    warm = ramp(t, [(0, (0.95, 0.46, 0.24)), (9.95, (0.70, 0.36, 0.30)), (10.0, (0.15, 0.18, 0.23)), (50, (0.20, 0.24, 0.32)),
                     (54, (0.62, 0.42, 0.38)), (57, (0.98, 0.58, 0.34)), (60, (1.0, 0.68, 0.44))])
     nite = (0.035, 0.050, 0.075)
     return tuple(a + (b - a) * night for a, b in zip(warm, nite))
@@ -161,7 +161,7 @@ def camera(sh, t):
         L = STATE.get("hand_at", Vector((18.54, 0.66, 3.50)))
         return Vector((17.30 - 0.10 * u, 0.16, 3.62 + 0.03 * u)), L + Vector((0.0, -0.07, -0.02)), 60
     if sh == 6:
-        x = ramp(t, [(30, 17.3), (31, 16.6), (32.9, 12.8), (34.8, 9.0), (35, 9.0)])
+        x = ramp(t, [(30, 17.3), (31, 16.6), (32.6, 12.9), (34.3, 10.2), (35, 9.9)])
         return Vector((x + 5.2, -2.7, 3.6)), Vector((x - 3.0, 0.9, 3.65)), 32
     if sh == 7:
         J = Vector((12.8, 1.05, 3.8))
@@ -440,7 +440,7 @@ def sun_ball():
     for n_ in list(t.nodes):
         t.nodes.remove(n_)
     em = nd(t, "ShaderNodeEmission", name="Sun glow")
-    em.inputs["Color"].default_value = (1.0, 0.33, 0.07, 1)
+    em.inputs["Color"].default_value = (1.0, 0.27, 0.04, 1)
     t.links.new(em.outputs[0], nd(t, "ShaderNodeOutputMaterial").inputs["Surface"])
     ob = ellipsoid("Sun ball", (0, 0, 0), (210, 210, 200), m, None, 48, 24)
     ob.visible_shadow = ob.visible_diffuse = False
@@ -567,8 +567,8 @@ def make_steps():
 
 # ---------------------------------------------------------------- people choreography
 def son_xy(t):
-    x = ramp(t, [(0, 30.0), (16.6, 30.0), (25, 19.0), (28.7, 19.0), (30.6, 17.6), (31.0, 16.9), (32.9, 13.1), (34.8, 9.3), (45, 9.3),
-                 (49.9, 38.2), (52.5, 39.4), (55, 39.9), (55.01, 41.0), (57.0, 41.93), (60, 41.93)])
+    x = ramp(t, [(0, 30.0), (16.6, 30.0), (25, 19.0), (28.7, 19.0), (30.4, 17.4), (30.9, 16.9), (32.5, 13.1), (34.1, 9.3), (45, 9.3),
+                 (49.5, 39.0), (52.5, 39.4), (55, 39.9), (55.01, 41.0), (57.0, 41.93), (60, 41.93)])
     lift = sum(pulse(t, tl - 0.55, 1.1, 0.25) for tl in LANTERN_T.values())
     y = ramp(t, [(0, 0.2), (25, 0.5), (45, 0.5), (50, 0.5), (55, 0.7), (55.01, -0.95), (57.0, -0.08), (60, -0.08)]) + 0.3 * lift
     return x, y, lift
@@ -795,7 +795,7 @@ def animate(scene, R):
         day = max(0.0, min(1.0, (S["sun_el"] + 2) / 8))
         R["ball"].location = sv * 20000
         R["ball"].keyframe_insert("location", frame=fr)
-        key(R["ball_es"], "default_value", 6.0 * (1 - storm) if S["sun_el"] > -1 else 0.0, fr)
+        key(R["ball_es"], "default_value", 2.6 * (1 - storm) if S["sun_el"] > -1 else 0.0, fr)
         key(R["sun"].data, "energy", 2.0 * day * (1 - 0.8 * storm), fr)
         e = min(1.0, max(0.0, S["sun_el"] / 15))
         R["sun"].data.color = (1.0, 0.62 + 0.3 * e, 0.40 + 0.45 * e)
@@ -819,7 +819,7 @@ def animate(scene, R):
         rain_map.keyframe_insert("default_value", frame=fr)
         # lighthouse and lightning
         bl = beam_level(t)
-        key(beam_v, "default_value", bl * (0.05 + 0.13 * max(night, 0.6 * storm)) * (sh in (0, 1, 3, 9)), fr)
+        key(beam_v, "default_value", bl * (0.05 + 0.06 * max(night, 0.6 * storm)) * (sh in (0, 1, 3, 9)), fr)
         key(glass_es, "default_value", 30.0 * bl, fr)
         key(R["lamp"].data, "energy", 3.0e4 * bl, fr)
         R["beam_pivot"].rotation_euler = (0, 0, t * 2 * math.pi / 6.0)
@@ -832,16 +832,21 @@ def animate(scene, R):
         key(R["red_light"], "energy", 9000.0 * red, fr)
         # lanterns
         for x, tl in LANTERN_T.items():
+            flame_ob = bpy.data.objects[f"Lantern {x:.0f} flame"]
             on = sm((t - tl) / 0.5) * (1 - sm((t - (56.6 + 1.2 * (16.6 - x) / 7.6) - 0.0) / 1.4))
             fk = 1.0 + 0.10 * math.sin(t * 17 + x) + 0.05 * math.sin(t * 31 + 2 * x)
             lan = R["lanterns"][x]
             key(principled(lan["flame"]).inputs["Emission Strength"], "default_value", 40.0 * on * fk, fr)
+            grow = max(0.001, on) ** 0.6
+            key(flame_ob, "delta_scale", (grow, grow, grow * fk), fr)
             key(lan["light"].data, "energy", 45.0 * on * fk, fr)
             key(R["halo"][x], "default_value", on * fk * (5.0 if sh in (7, 8) else 0.03), fr)
         on = sm((t - HAND_LIGHT[0]) / (HAND_LIGHT[1] - HAND_LIGHT[0])) * (1 - sm((t - 57.0) / 1.0))
         fk = 1.0 + 0.10 * math.sin(t * 19) + 0.05 * math.sin(t * 29)
         key(principled(R["hand"]["flame"]).inputs["Emission Strength"], "default_value", (12.0 if sh == 5 else 40.0) * on * fk, fr)
         key(R["hand"]["light"].data, "energy", (6.0 if sh == 5 else 30.0) * on * fk, fr)
+        grow = max(0.001, on) ** 0.6
+        key(bpy.data.objects["Hand lantern flame"], "delta_scale", (grow * (1 + 0.04 * math.sin(t * 13)), grow, grow * fk), fr)
         key(R["halo"]["hand"], "default_value", 0.0 if sh == 5 else 0.03 * on * fk, fr)
         key(principled(bpy.data.materials["Cabin window"]).inputs["Emission Strength"], "default_value", 0.15 + 3.0 * night, fr)
         # grading

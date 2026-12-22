@@ -71,7 +71,7 @@ def score():
         for i, m in enumerate(ms):
             put(b, max(0, s - 0.4), strings(m, d + 1.6), 0.060 * lev.get(s, 0.7), (i - 2) * 0.3)
     # the three-note "light" motif, one note for every lantern, then complete
-    motif = [(0.8, 74), (1.9, 77), (3.0, 76), (5.8, 74), (7.0, 70), (8.2, 69), (26.6, 69), (27.8, 74), (31.0, 74), (32.9, 78), (34.8, 81),
+    motif = [(0.8, 74), (1.9, 77), (3.0, 76), (5.8, 74), (7.0, 70), (8.2, 69), (26.6, 69), (27.8, 74), (30.9, 74), (32.5, 78), (34.1, 81),
              (36.2, 74), (37.0, 78), (37.8, 81), (38.8, 79), (46.0, 69), (46.5, 74), (47.0, 76), (47.5, 81), (48.6, 78),
              (55.6, 74), (56.4, 78), (57.2, 81), (58.4, 86)]
     for t, m in motif:
@@ -127,10 +127,10 @@ def effects():
     for t0 in (20.6, 21.7, 22.8):
         t = np.arange(int(0.45 * SR)) / SR
         put(b, t0, sum(np.sin(2 * np.pi * 311 * h * t) / h for h in (1, 2, 3)) * np.minimum(1, np.minimum(t / 0.03, (0.45 - t) / 0.08)), 0.05)
-    for t0 in (26.0, 31.0, 32.9, 34.8):
+    for t0 in (26.0, 30.9, 32.5, 34.1):
         t = np.arange(int(0.7 * SR)) / SR
         put(b, t0, filt(rng.standard_normal(len(t)), "bandpass", [400, 3500]) * np.exp(-t * 6) * np.minimum(1, t / 0.05), 0.14, 0.2)
-    for t0 in (30.2, 30.6, 31.7, 32.1, 32.5, 33.6, 34.0, 34.4, 55.3, 55.8, 56.3):
+    for t0 in (30.2, 30.55, 31.4, 31.75, 32.1, 32.45, 33.0, 33.35, 33.7, 34.05, 55.3, 55.8, 56.3):
         t = np.arange(int(0.16 * SR)) / SR
         put(b, t0, np.sin(2 * np.pi * 120 * t) * np.exp(-t * 35) + filt(rng.standard_normal(len(t)), "lowpass", 1500) * np.exp(-t * 60) * 0.4, 0.13)
     return b

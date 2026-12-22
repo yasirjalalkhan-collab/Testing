@@ -225,7 +225,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan three-lights-out-new
           git rm -rf -q .
-          rm -rf frames result subs clean.mp4 subbed.mp4
+          rm -rf frames result subs clean.mp4 subbed.mp4 nastaliq.ttf soundtrack.wav
           cp -r /tmp/result/* .
           printf 'Output of Render Three Lights (%s, run %s).\n' "${{ needs.plan.outputs.mode }}" "${{ github.run_id }}" > README.md
           git add -A

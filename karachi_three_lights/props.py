@@ -144,7 +144,8 @@ def make_lantern(name, loc, parent=None, hanging=True):
     ring.parent = root
     wick = lathe(name + " wick", [(0.012, 0.07), (0.010, 0.095)], iron, seg=8)
     wick.parent = root
-    lathe(name + " flame", [(0.0, 0.092), (0.011, 0.100), (0.017, 0.118), (0.0155, 0.140), (0.010, 0.166), (0.004, 0.188), (0.0, 0.200)], flame, seg=20).parent = root
+    lathe(name + " flame", [(0.0, 0.0), (0.010, 0.008), (0.0145, 0.024), (0.0125, 0.044), (0.0080, 0.066), (0.003, 0.084), (0.0, 0.094)], flame, seg=20).parent = root
+    bpy.data.objects[name + " flame"].location = (0, 0, 0.092)
     for ob in [o for o in bpy.data.objects if o.name.startswith(name + " flame")]:
         ob.visible_shadow = False
     ld = bpy.data.lights.new(name + " light", "POINT")
