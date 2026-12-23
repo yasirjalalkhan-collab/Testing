@@ -1,0 +1,28 @@
+name: One Sea asset packs
+
+# Fetches CC0 asset packs once and stores them on the branch one-sea-assets.
+on:
+  push:
+    branches: [one-sea]
+    paths: ["one_sea/packs.py", ".github/workflows/one-sea-packs.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 one_sea/packs.py /tmp/packs
+      - name: Store on branch one-sea-assets
+        run: |
+          find /tmp/packs/zips -size +95M -print -exec split -b 90M {} {}.part \; -delete
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan one-sea-assets-new
+          git rm -rf -q .
+          cp -r /tmp/packs/* .
+          git add -A && git commit -q -m "CC0 asset packs"
+          git push -f origin HEAD:one-sea-assets
