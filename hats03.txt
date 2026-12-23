@@ -1,0 +1,541 @@
+
+hats03 :: MakeHuman Community
+window.relearn = window.relearn || {};
+window.relearn.index_js_url="/searchindex.en.js?1797948254";
+window.relearn = window.relearn || {};
+window.relearn.contentLangs=['en'];
+window.relearn = window.relearn || {};
+// configuration
+window.relearn.min = `.min`;
+window.relearn.path='\/\/assets\/assetpacks\/hats03.html';
+window.relearn.relBasePath='..\/..';
+window.relearn.relBaseUri='..\/..';
+window.relearn.absBaseUri='https:\/\/static.makehumancommunity.org';
+window.relearn.disableInlineCopyToClipboard=false;
+window.relearn.enableBlockCodeWrap=true;
+// translations
+window.T_Copy_to_clipboard = `Copy text to clipboard`;
+window.T_Copied_to_clipboard = `Text copied to clipboard!`;
+window.T_Link_copied_to_clipboard = `Link copied to clipboard!`;
+window.T_Reset_view = `Reset view`;
+window.T_View_reset = `View reset!`;
+window.T_No_results_found = `No results found for "{0}"`;
+window.T_N_results_found = `{1} results found for "{0}"`;
+window.T_Browser_unsupported_feature = `This browser doesn't support this feature`;
+// variant stuff
+window.relearn.themevariants = [ 'makehuman' ];
+window.relearn.customvariantprefix = "my-custom-";
+window.relearn.changeVariant = function(variant) {
+var oldVariant = document.documentElement.dataset.rThemeVariant;
+window.localStorage.setItem(window.relearn.absBaseUri + "/variant", variant);
+document.documentElement.dataset.rThemeVariant = variant;
+if (oldVariant != variant) {
+document.dispatchEvent( new CustomEvent('themeVariantLoaded', { detail: { variant, oldVariant } }) );
+window.relearn.markVariant();
+}
+}
+window.relearn.markVariant = function() {
+var variant = window.localStorage.getItem(window.relearn.absBaseUri + "/variant");
+document.querySelectorAll(".R-variantswitcher select").forEach((select) => {select.value = variant;});
+}
+window.relearn.initVariant = function() {
+var variant = window.localStorage.getItem(window.relearn.absBaseUri + "/variant") ?? "";
+if( !variant ||
+(!variant.startsWith(window.relearn.customvariantprefix) && !window.relearn.themevariants.includes(variant)) ||
+(variant.startsWith(window.relearn.customvariantprefix) && !window.localStorage.getItem(window.relearn.absBaseUri + "/variantstylesheet-" + variant)) ){
+variant = window.relearn.themevariants[0];
+window.localStorage.setItem(window.relearn.absBaseUri + "/variant", variant);
+}
+document.documentElement.dataset.rThemeVariant = variant;
+}
+window.relearn.initVariant();
+window.relearn.markVariant();
+:root {
+--MAIN-WIDTH-MAX: 1000rem;
+}
+Included assets
+MakeHuman Community
+&nbsp;>&nbsp;
+Assets
+&nbsp;>&nbsp;
+Asset Packs
+&nbsp;>&nbsp;
+hats03
+hats03
+A set of hats and caps shared under CC-BY:
+mirror1
+,
+mirror2
+(72 mb)
+Included assets
+Asset type
+Thumbnail
+Asset name
+Author
+Source
+License
+clothes
+culturalibre_cl_bowler_hat
+culturalibre
+asset repo
+CC-BY
+clothes
+culturalibre_cl_don_quixote_hat
+culturalibre
+asset repo
+CC-BY
+clothes
+elvs_basic_brave_feathers1
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_charity_veil1
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_dirty_lil_maid_bonnet
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_male_flat_cap1
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_male_trilby_hat
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_santa_hat
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_slouchy_beanie1
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_tophat1
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_unisex_chef_hat_1
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+elvs_witchy_hallows_hat1
+Elvaerwyn
+asset repo
+CC-BY
+clothes
+maciekg_wizard_hat
+MaciekG
+asset repo
+CC-BY
+clothes
+mindfront_fishing_hat_01
+Mindfront
+asset repo
+CC-BY
+clothes
+mindfront_knitted_hat_01
+Mindfront
+asset repo
+CC-BY
+clothes
+mindfront_patrol_cap
+Mindfront
+asset repo
+CC-BY
+clothes
+mindfront_sherpa_hat
+Mindfront
+asset repo
+CC-BY
+clothes
+punkduck_sun_visor_sports_visor
+punkduck
+asset repo
+CC-BY
+clothes
+punkduck_swim_cap
+punkduck
+asset repo
+CC-BY
+MakeHuman Community
+Search
+Submenu News
+News
+Adding link to Humagen
+Two year anniversary
+Banning AI bots by IP
+Community is moving to discord
+Community services shut down
+MPFB 2.0.18 has been released
+MPFB 2.0.17 has been released
+MPFB 2.0.16 has been released
+MPFB 2.0.15 has been released
+Animating characters using Mixamo
+MPFB 2.0.14 has been released
+MPFB now one of the 50 most downloaded extensions
+Asset packs with visemes and face units
+MPFB 2.0.13 has been released
+First part of rigging and posing tutorials
+MPFB 2.0.12 has been released
+MPFB 2.0.11 has been released
+MPFB 2.0.10 has been released
+Second part on clothes creation tutorial
+First part on clothes creation tutorial
+MakeUp Tutorial: Faded and Gradient Eye Shadows
+Tutorial on MakeUp
+MPFB 2.0.9
+Fourth part of tutorial on MPFB materials
+Third part of tutorial on MPFB materials
+Second part of tutorial on MPFB materials
+First part of tutorial on MPFB materials
+New getting started video for MPFB
+MPFB v2.0.8 has been released
+MPFB submitted to the extensions platform
+Updates to MakeHuman documentation
+MPFB 2.0 beta 2 has been released
+MPFB is now an &#34;extension&#34;
+MPFB 2.0 beta 1 has been released
+MPFB now supports BVH-style poses
+MakeHuman 1.3.0 has been released
+Submenu About
+About
+License
+Ecosystem
+Submenu MakeHuman
+MakeHuman
+Submenu MakeHuman FAQ
+MakeHuman FAQ
+MakeHuman does not start
+An asset does not work. What should I do?
+Are MakeHuman files free?
+How can I create assets for MakeHuman?
+How can I download a lot of assets in one go?
+How can I import a character in Blender?
+Is MakeHuman and MPFB the same thing?
+Is there a MakeHuman version 2?
+What happened to MHX?
+What is the current status of MakeHuman?
+Which version of MakeHuman should I use?
+Can I create a commercial closed source game with models generated by MakeHuman?
+Can I sell models created with MakeHuman?
+How to provide a makehuman log for a good bug report?
+I need help, where should I ask for it?
+The interface looks broken
+Where are my MakeHuman files found (where is my HOME directory)?
+Submenu MakeHuman Docs
+MakeHuman Docs
+Installing MakeHuman
+Running MakeHuman from source
+Configuration and settings
+The interface and its basic functions
+The toolbar
+The tabs
+Zoom, pan and rotate using the orbital camera
+Modeling the body
+Gender, Random, Measure and Custom
+Hairstyles and Clothes
+Skin and other materials
+Loading and saving
+Exports and file formats
+Rendering your work
+Saving models for Blender and how to import them there
+Saving models for Unity and how to import them there
+Application design and Code overview
+Directory structure and core modules
+Plugin System
+Professional mesh topology
+Submenu Releases
+Releases
+Releases:110
+Releases:111
+Releases:120
+Releases:120a1
+Releases:120a2
+Releases:120a3
+Releases:120a4
+Releases:120b1
+Releases:120b2
+Releases:120mac
+Releases:130
+Submenu MPFB
+MPFB
+About MPFB
+Submenu Contributing to MPFB
+Contributing to MPFB
+Helping out with coding
+Helping out with testing
+Artistic tasks
+MPFB Downloads
+Submenu MPFB Docs
+MPFB Docs
+Getting started
+Rigging Mesh Assets
+Submenu MPFB Assets
+MPFB Assets
+The basemesh and its helpers
+Targets and blendshapes
+Clothes, hair and body parts
+An introduction to asset creation
+Creating a target
+Creating clothes
+Working with makeup
+Proxies/topologies
+Using MPFB to Pose for Stable Diffusion
+Submenu MPFB Characters
+MPFB Characters
+Creating characters
+Modeling characters
+Loading a skin
+Rigging characters
+Adding bodyparts
+Adding clothes
+Saving character presets
+Loading character presets
+Submenu Randomizing characters
+Randomizing characters
+Randomization concepts
+Randomizing the phenotype
+Randomizing details
+Randomizing the skin
+Randomizing body parts
+Randomizing clothes
+Creation settings
+Batch generation
+Submenu Materials
+Materials
+MPFB Materials Overview
+Enhanced skin
+MPFB Node Groups
+Submenu Rigging, posing and animating in MPFB
+Rigging, posing and animating in MPFB
+Rig helpers in MPFB
+Rigify in MPFB
+Saving and loading MPFB poses
+Mixamo in MPFB
+Lip sync
+Submenu Exporting MPFB characters
+Exporting MPFB characters
+Export copy
+Submenu Integrating with MakeHuman
+Integrating with MakeHuman
+Import paths for MakeHuman
+Importing from MakeHuman
+Loading an MHM file
+Submenu MPFB FAQ
+MPFB FAQ
+Is it really free?
+Who owns MPFB?
+Can I sell models made with MPFB?
+Can I use models made with MPFB in a closed-source game?
+Can I reuse the system assets and build a character generator of my own?
+After changing a model slider, the clothes no longer fit
+Blender crashes with an error about bpy.ops.import_scene.obj missing
+Do I have to donate money on Patreon?
+How can I provide more help with debugging?
+How do I make sure I have the correct version installed?
+How do I report a bug?
+Model sliders stops working when using a proxy
+Why is rendering/animation on eevee slow?
+Are there assets other than the asset packs?
+Are you aware that MPFB also means...?
+Can I use MPFB in AI toolchains (legally)?
+Can I use MPFB in AI toolchains (technically)?
+Does MPFB have an MCP interface?
+How can I install MPFB2?
+How do I create a backup of my user files?
+How do I upgrade from addon to extension?
+I can&#39;t change colors like in the intro video
+I downloaded MPFB2, but it says 1.9
+MPFB has no asset XYZ
+MPFB says &#39;cannot .. on a baked mesh&#39;
+My user files disappeared when upgrading
+The skin looks flat and boring
+What are the differences between MPFB1 and MPFB2?
+What are the differences between MPFB2 and MakeHuman?
+What are the differences between MPFB2 and MHX2?
+What does MPFB mean?
+What is your stance on AI?
+What should I do when switching to the extension platform version?
+Which configuration settings should I adjust?
+Why can&#39;t you simply bundle all assets in the addon?
+Why should I use MPFB instead of...
+You can only create bland and generic humans with MPFB
+Submenu MPFB Releases
+MPFB Releases
+MPFB 2.0 beta 1
+MPFB 2.0 beta 2
+MPFB 2.0-next
+MPFB 2.0.10
+MPFB 2.0.11
+MPFB 2.0.12
+MPFB 2.0.13
+MPFB 2.0.14
+MPFB 2.0.15
+MPFB 2.0.16
+MPFB 2.0.17
+MPFB 2.0.18
+MPFB 2.0.8
+MPFB 2.0.9
+MPFB 2.0-alpha1
+MPFB 2.0-alpha2
+MPFB 2.0-alpha3
+Submenu MPFB Developer resources
+MPFB Developer resources
+Code structure
+Rigging and posing
+MPFB Roadmap
+Submenu Assets
+Assets
+Submenu Download assets
+Download assets
+Submenu Downloading assets FAQ
+Downloading assets FAQ
+I downloaded a third party model. How do I install it?
+I downloaded a third party proxy. How do I install it?
+I downloaded a third party skin. How do I install it?
+I downloaded a third party target. How do I install it?
+I downloaded third party clothes. How do I install them?
+Submenu Creating assets
+Creating assets
+Submenu FAQ (creating assets)
+FAQ (creating assets)
+How can I create a thumbnail file?
+How can I create clothes?
+How can I create extra bodyparts?
+How can I create hair?
+How can I create poses?
+How can I create proxies or alternative topologies?
+How can I create skin textures?
+How can I create targets?
+Submenu MakeClothes
+MakeClothes
+Introduction to MakeClothes
+CreateHeels
+MakeClothes Delete-Groups
+MakeClothes Materials
+MakeClothes Vertex-Groups
+Modeling Clothes
+Submenu MakeTarget
+MakeTarget
+MakeTarget in MPFB2
+MakeTarget Version 2
+Targets
+Asset file formats
+Submenu Asset Packs
+Asset Packs
+Asset Packs FAQ
+Release 2022-11-22
+animal01
+animal02
+animal03
+animal04
+arms01
+bodyparts01
+bodyparts02
+bodyparts03
+bodyparts04
+bodyparts05
+bodyparts06
+cheek01
+clothes_materials01
+dress01
+dress02
+dress03
+ears01
+equipment01
+equipment02
+equipment03
+eyebrows01
+eyelashes01
+Faceunits 01
+glasses01
+glasses02
+gloves01
+Hair editor
+hair01
+hair02
+hair03
+hands01
+hats01
+hats02
+hats03
+hats04
+jewelry01
+jewelry02
+makehuman_system_assets
+makehuman_system_poses
+masks01
+masks02
+nose01
+pants01
+pants02
+pants03
+poses01
+poses02
+poses03
+poses04
+poses05
+shirts01
+shirts02
+shirts03
+shoes01
+shoes02
+shoes03
+skins01
+skins02
+skins03
+skirts01
+skirts02
+suits01
+suits02
+suits03
+suits04
+suits05
+system_clothes_materials01
+system_eye_materials01
+system_eye_materials02
+system_eye_materials03
+system_hair_materials01
+system_hair_materials02
+underwear01
+underwear02
+underwear03
+underwear04
+Visemes 01
+Visemes 02
+Submenu Related Systems
+Related Systems
+Submenu Godot
+Godot
+Submenu Tomcat&#39;s Godot tutorial
+Tomcat&#39;s Godot tutorial
+Vol1 - Creating a character in MakeHuman
+Vol2 - Importing in blender and godot
+Vol3 - changing hair and shape keys
+Vol4 - animation
+Unity
+Submenu Contributing
+Contributing
+Help edit this site
+More
+Original site
+Forum
+GitHub
+Facebook
+YouTube
+Patreon
+Built with
+by
+Hugo
