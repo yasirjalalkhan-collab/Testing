@@ -1,0 +1,74 @@
+name: Render One Sea test
+
+# One realism test still of the underwater trawl shot. Result: branch one-sea-out.
+on:
+  push:
+    branches: [one-sea]
+    paths: ["one_sea/**", ".github/workflows/one-sea.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: one-sea
+  cancel-in-progress: true
+
+env:
+  BLENDER_VERSION: "4.3.2"
+
+jobs:
+  still:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender.tar.xz
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          file=blender-$BLENDER_VERSION-linux-x64.tar.xz
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then exit 0; fi
+          done
+          exit 1
+
+      - name: Unpack Blender
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+
+      - name: Fetch CC0 assets
+        run: python3 one_sea/assets.py one_sea_assets
+
+      - name: Render
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 --python one_sea/underwater.py -- \
+            --assets one_sea_assets --out out --samples 256 2>&1 | grep -v -E "^Fra:|Remaining" | tail -n 60 | tee out.log
+          test -s out/test_underwater.png
+
+      - name: Push result to branch one-sea-out
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cp out/*.png out.log one_sea_assets/report.json /tmp/r/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan one-sea-out-new
+          git rm -rf -q .
+          rm -rf out one_sea_assets out.log
+          cp -r /tmp/r/* .
+          git add -A
+          git commit -q -m "One Sea test (run ${{ github.run_id }})"
+          git push -f origin HEAD:one-sea-out
