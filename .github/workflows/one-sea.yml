@@ -1,10 +1,10 @@
 name: Render One Sea test
 
-# One realism test still of the underwater trawl shot. Result: branch one-sea-out.
+# Realism test stills. Results: branches one-sea-out-underwater and one-sea-out-fisherman.
 on:
   push:
     branches: [one-sea]
-    paths: ["one_sea/underwater.py", "one_sea/assets.py", ".github/workflows/one-sea.yml"]
+    paths: ["one_sea/underwater.py", "one_sea/fisherman.py", "one_sea/char/**", "one_sea/assets.py", ".github/workflows/one-sea.yml"]
 
 permissions:
   contents: write
@@ -20,6 +20,10 @@ jobs:
   still:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: [underwater, fisherman]
     steps:
       - uses: actions/checkout@v4
 
@@ -55,11 +59,11 @@ jobs:
       - name: Render
         run: |
           set -o pipefail
-          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 --python one_sea/underwater.py -- \
-            --assets one_sea_assets --out out --samples 256 2>&1 | grep -v -E "^Fra:|Remaining" | tail -n 60 | tee out.log
-          test -s out/test_underwater.png
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 --python one_sea/${{ matrix.shot }}.py -- \
+            --assets one_sea_assets --out out 2>&1 | grep -v -E "^Fra:|Remaining" | tail -n 60 | tee out.log
+          test -s out/test_${{ matrix.shot }}.png
 
-      - name: Push result to branch one-sea-out
+      - name: Push result to branch one-sea-out-(shot)
         if: always()
         run: |
           mkdir -p /tmp/r && cp out/*.png out.log one_sea_assets/report.json /tmp/r/ 2>/dev/null || true
@@ -71,4 +75,4 @@ jobs:
           cp -r /tmp/r/* .
           git add -A
           git commit -q -m "One Sea test (run ${{ github.run_id }})"
-          git push -f origin HEAD:one-sea-out
+          git push -f origin HEAD:one-sea-out-${{ matrix.shot }}

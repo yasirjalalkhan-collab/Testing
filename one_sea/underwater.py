@@ -151,7 +151,7 @@ def fish_material(back, side):
     t.links.new(sep.outputs["Z"], ad.inputs[2])
     r = nd(t, "ShaderNodeValToRGB")
     e = r.color_ramp.elements
-    e[0].position, e[0].color = 0.0, (0.80, 0.80, 0.76, 1)
+    e[0].position, e[0].color = 0.0, (0.58, 0.60, 0.57, 1)
     e[1].position, e[1].color = 1.0, (*back, 1)
     x = e.new(0.42)
     x.color = (*side, 1)
@@ -173,7 +173,7 @@ def fish_material(back, side):
     t.links.new(r.outputs[0], mu.inputs["A"])
     t.links.new(sr.outputs[0], mu.inputs["B"])
     t.links.new(mu.outputs["Result"], p.inputs["Base Color"])
-    p.inputs["Metallic"].default_value, p.inputs["Roughness"].default_value = 0.22, 0.34
+    p.inputs["Metallic"].default_value, p.inputs["Roughness"].default_value = 0.50, 0.30
     mp = nd(t, "ShaderNodeMapping")
     mp.inputs["Scale"].default_value = (70, 20, 95)
     t.links.new(tc.outputs["Object"], mp.inputs["Vector"])
@@ -246,8 +246,8 @@ def fish_set():
     p.inputs["Roughness"].default_value = 0.4
     p.inputs["Alpha"].default_value = 0.72
     white, black = plain("Eye ring", (0.65, 0.62, 0.45), 0.25, 0.4), plain("Pupil", (0.004, 0.004, 0.004), 0.05)
-    kinds = [fish_material((0.05, 0.11, 0.12), (0.62, 0.66, 0.64)), fish_material((0.16, 0.12, 0.05), (0.66, 0.58, 0.38)),
-             fish_material((0.22, 0.07, 0.05), (0.72, 0.42, 0.34))]
+    kinds = [fish_material((0.05, 0.11, 0.12), (0.36, 0.41, 0.41)), fish_material((0.16, 0.12, 0.05), (0.42, 0.36, 0.20)),
+             fish_material((0.22, 0.07, 0.05), (0.46, 0.22, 0.16))]
     out_ = []
     for k, m in enumerate(kinds):
         for b in (-0.38, -0.16, 0.14, 0.36):
@@ -581,7 +581,7 @@ def build(assets):
     water_and_light(scene)
     for sx in (-1, 1):
         ld = bpy.data.lights.new("Diver lamp", "SPOT")
-        ld.energy, ld.color, ld.spot_size, ld.spot_blend, ld.shadow_soft_size = 420, (1.0, 0.84, 0.66), math.radians(95), 1.0, 0.12
+        ld.energy, ld.color, ld.spot_size, ld.spot_blend, ld.shadow_soft_size = 95, (1.0, 0.84, 0.66), math.radians(95), 1.0, 0.12
         lo = link(bpy.data.objects.new("Diver lamp", ld))
         lo.location = CAM + right * sx * 0.9 + upv * 0.5 - fwd * 0.3
         lo.rotation_mode = "QUATERNION"
@@ -616,7 +616,7 @@ def main():
     c.sample_clamp_indirect = 4
     c.caustics_reflective = c.caustics_refractive = False
     scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Medium High Contrast"
-    scene.view_settings.exposure = 0.9
+    scene.view_settings.exposure = 0.7
     Path(a.out).mkdir(parents=True, exist_ok=True)
     r.image_settings.file_format = "PNG"
     r.filepath = str((Path(a.out) / "test_underwater.png").resolve())

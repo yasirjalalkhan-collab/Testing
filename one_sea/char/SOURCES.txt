@@ -1,0 +1,2 @@
+fisherman.npz, skin.jpg, brow.png, lash.png, eye.png: made from MakeHuman / MPFB base mesh and system assets (CC0).
+Clothing, collar, cap and beard are original work.
