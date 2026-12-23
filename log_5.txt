@@ -1,0 +1,14 @@
+11:58:03 | INFO: Data are loaded, start creating Blender stuff
+11:58:03 | INFO: Blender create Mesh node rock_PROXY_5m.002
+11:58:03 | INFO: glTF import finished in 0.16s
+11:58:03 | INFO: Data are loaded, start creating Blender stuff
+11:58:03 | INFO: Blender create Mesh node type_01_uv_map_zbrush
+11:58:04 | INFO: glTF import finished in 0.89s
+shot 5 built in 4s, 3446 objects
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+Saved: '/home/runner/work/Testing/Testing/out/shot_05.png'
+Time: 07:09.06 (Saving: 00:00.18)
+
+shot 5 rendered in 429s
+
+Blender quit

@@ -1,0 +1,11 @@
+collar loop 72
+deck 0.378 seat [0.0, 0.03, 0.753]
+sky brightest at u=0.597, elevation 9 deg, azimuth 145
+shot 9 built in 2s, 77 objects
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+Saved: '/home/runner/work/Testing/Testing/out/shot_09.png'
+Time: 05:47.93 (Saving: 00:00.22)
+
+shot 9 rendered in 348s
+
+Blender quit

@@ -1,0 +1,11 @@
+collar loop 72
+collar loop 72
+sky qwantani_dawn_puresky mean 2.721
+shot 2 built in 5s, 322 objects
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+Saved: '/home/runner/work/Testing/Testing/out/shot_02.png'
+Time: 01:51.88 (Saving: 00:00.16)
+
+shot 2 rendered in 112s
+
+Blender quit

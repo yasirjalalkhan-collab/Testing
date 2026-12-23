@@ -1,0 +1,11 @@
+collar loop 72
+collar loop 72
+sky kloofendal_overcast_puresky mean 2.664
+shot 8 built in 5s, 340 objects
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+Saved: '/home/runner/work/Testing/Testing/out/shot_08.png'
+Time: 01:22.27 (Saving: 00:00.16)
+
+shot 8 rendered in 83s
+
+Blender quit

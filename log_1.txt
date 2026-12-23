@@ -1,0 +1,9 @@
+sky qwantani_dawn_puresky mean 2.721
+shot 1 built in 31s, 371 objects
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+Saved: '/home/runner/work/Testing/Testing/out/shot_01.png'
+Time: 05:16.38 (Saving: 00:00.17)
+
+shot 1 rendered in 316s
+
+Blender quit

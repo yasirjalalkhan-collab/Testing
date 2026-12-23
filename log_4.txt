@@ -1,0 +1,9 @@
+sky qwantani_moonrise_puresky mean 2.321
+shot 4 built in 1s, 185 objects
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+Saved: '/home/runner/work/Testing/Testing/out/shot_04.png'
+Time: 02:14.87 (Saving: 00:00.13)
+
+shot 4 rendered in 135s
+
+Blender quit
