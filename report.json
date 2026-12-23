@@ -1,0 +1,35 @@
+{
+ "sand": {
+  "asset": "coast_sand_05",
+  "col": "one_sea_assets/sand/col.jpg",
+  "nor": "one_sea_assets/sand/nor.jpg",
+  "rough": "one_sea_assets/sand/rough.jpg",
+  "disp": "one_sea_assets/sand/disp.jpg"
+ },
+ "planks": {
+  "asset": "weathered_planks",
+  "col": "one_sea_assets/planks/col.jpg",
+  "nor": "one_sea_assets/planks/nor.jpg",
+  "rough": "one_sea_assets/planks/rough.jpg",
+  "disp": "one_sea_assets/planks/disp.jpg"
+ },
+ "painted": {
+  "asset": "blue_painted_planks",
+  "col": "one_sea_assets/painted/col.jpg",
+  "nor": "one_sea_assets/painted/nor.jpg",
+  "rough": "one_sea_assets/painted/rough.jpg",
+  "disp": "one_sea_assets/painted/disp.jpg"
+ },
+ "rock_a": {
+  "asset": "boulder_01",
+  "gltf": "one_sea_assets/rock_a/boulder_01.gltf"
+ },
+ "rock_b": {
+  "asset": "coast_rocks_05",
+  "gltf": "one_sea_assets/rock_b/coast_rocks_05.gltf"
+ },
+ "sky": {
+  "asset": "qwantani_dawn_puresky",
+  "hdr": "one_sea_assets/sky.hdr"
+ }
+}

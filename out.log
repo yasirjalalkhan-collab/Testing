@@ -1,0 +1,14 @@
+11:06:55 | INFO: Data are loaded, start creating Blender stuff
+11:06:55 | INFO: Blender create Mesh node rock_PROXY_5m.002
+11:06:55 | INFO: glTF import finished in 0.13s
+11:06:55 | INFO: Data are loaded, start creating Blender stuff
+11:06:55 | INFO: Blender create Mesh node type_01_uv_map_zbrush
+11:06:56 | INFO: glTF import finished in 0.78s
+built in 3s, 3446 objects
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+Saved: '/home/runner/work/Testing/Testing/out/test_underwater.png'
+Time: 06:59.53 (Saving: 00:00.17)
+
+rendered in 420s
+
+Blender quit
