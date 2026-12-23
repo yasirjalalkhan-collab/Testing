@@ -182,6 +182,7 @@ def launch(rep, main=(0.10, 0.42, 0.55), accent=(0.85, 0.55, 0.10), L=12.0, seed
         y += 0.14
     tip = h.p(1.0, 1.0)
     board("Stem post", [h.p(1.0, t) + Vector((0.03, 0, 0)) for t in [j / 14 for j in range(15)]] + [tip + Vector((0.10, 0, 0.32 * k))], 0.15, 0.13, worn, Vector((1, 0, 0)))
+    curve("Cutwater", [[h.p(1.0, 0.12) + Vector((0.02, 0, 0)), h.p(1.0, 0.04)] + [h.p(1 - 0.012 * j, 0.0) for j in range(18)]], 0.062, worn, 5)   # the stem runs on into the keel
     X = lambda u: (u - 0.5) * L * 0.90
     rope = plain("Hemp rope", (0.30, 0.24, 0.15), 0.95, 0, 0.8, 90)
     iron = plain("Rusty iron", (0.16, 0.075, 0.045), 0.8, 0.4, 0.7, 12)
@@ -327,7 +328,7 @@ def wake(root_loc, heading, L, B, strength=1.0):
     edge = mth("SUBTRACT", 1, mth("MULTIPLY", mth("ABSOLUTE", mth("SUBTRACT", v, 0.36)), 12), True)
     core = mth("SUBTRACT", 1, mth("MULTIPLY", v, 6.0), True)
     fade = mth("SUBTRACT", 1, sp.outputs[0], True)
-    n = noise_tex(t, 2.2, 10, 0.72)
+    n = noise_tex(t, 2.2, 10, 0.72, nd(t, "ShaderNodeNewGeometry").outputs["Position"])
     lace = mth("MULTIPLY", mth("SUBTRACT", n, 0.44), 7, True)
     a = mth("MULTIPLY", mth("MULTIPLY", mth("MAXIMUM", edge, mth("MULTIPLY", core, 0.8)), fade), mth("MULTIPLY", lace, 0.9 * strength))
     d, tr, mix = nd(t, "ShaderNodeBsdfDiffuse"), nd(t, "ShaderNodeBsdfTransparent"), nd(t, "ShaderNodeMixShader")

@@ -1,0 +1,127 @@
+name: One Sea film
+
+# Renders the moving film. one_sea/film.txt: line 1 = name and quality, line 2 = shot:parts. Result: branch one-sea-<name>.
+on:
+  push:
+    branches: [one-sea]
+    paths: ["one_sea/film.txt"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: one-sea-film
+  cancel-in-progress: true
+
+env:
+  BLENDER_VERSION: "4.3.2"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+      name: ${{ steps.p.outputs.name }}
+      size: ${{ steps.p.outputs.size }}
+      samples: ${{ steps.p.outputs.samples }}
+      fps: ${{ steps.p.outputs.fps }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          a, b = open("one_sea/film.txt").read().split("\n")[:2]
+          w = a.split()
+          print("name=" + w[0])
+          for x in w[1:]:
+              print(x)
+          print("jobs=" + json.dumps([{"shot": int(s), "part": f"{i}/{n}", "id": f"{s}-{i}"} for s, n in ((q.split(":")[0], int(q.split(":")[1])) for q in b.split()) for i in range(n)]))
+          PY
+
+  frames:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender.tar.xz
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          file=blender-$BLENDER_VERSION-linux-x64.tar.xz
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then exit 0; fi
+          done
+          exit 1
+
+      - name: Unpack Blender
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+
+      - name: Fetch CC0 assets
+        run: python3 one_sea/assets.py one_sea_assets
+
+      - name: Render
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 --python one_sea/shots.py -- --shot ${{ matrix.job.shot }} \
+            --assets one_sea_assets --out out --size ${{ needs.plan.outputs.size }} --samples ${{ needs.plan.outputs.samples }} \
+            --fps ${{ needs.plan.outputs.fps }} --part ${{ matrix.job.part }} 2>&1 | grep --line-buffered -E "^frame|^shot|^sky|Error|Traceback|File|Killed" | tee out.log
+
+      - name: Keep the log
+        if: always()
+        run: mkdir -p out && cp out.log out/log_${{ matrix.job.id }}.txt || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-${{ matrix.job.id }}
+          path: out/
+          retention-days: 7
+
+  film:
+    needs: [plan, frames]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: /tmp/f
+          merge-multiple: true
+      - name: Join and publish
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          mkdir -p /tmp/o && cat /tmp/f/log_*.txt > /tmp/o/log.txt
+          for s in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            ls /tmp/f/s${s}_*.jpg >/dev/null 2>&1 || { echo "shot $s missing" >> /tmp/o/log.txt; continue; }
+            echo "shot $s frames $(ls /tmp/f/s${s}_*.jpg | wc -l)" >> /tmp/o/log.txt
+            ffmpeg -loglevel error -y -framerate ${{ needs.plan.outputs.fps }} -pattern_type glob -i "/tmp/f/s${s}_*.jpg" -c:v libx264 -crf 14 -preset slow -pix_fmt yuv420p /tmp/o/shot_$s.mp4
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan out-branch
+          git rm -rf -q .
+          cp /tmp/o/* .
+          git add -A
+          git commit -q -m "One Sea ${{ needs.plan.outputs.name }} (run ${{ github.run_id }})"
+          git push -f origin HEAD:one-sea-${{ needs.plan.outputs.name }}

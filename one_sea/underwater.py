@@ -214,9 +214,9 @@ def fish_mesh(name, bend, deep, mats, young=False):
     P = lambda u, z, y=0.0: (0.5 - u, off(u) + y, z)
     top = lambda u: next(r0 + (r1 - r0) * (u - u0) / (u1 - u0) for (u0, r0), (u1, r1) in zip(prof, prof[1:]) if u0 <= u <= u1) * deep
     ds = [0.30, 0.36, 0.42, 0.48, 0.54, 0.60]
-    for u0, u1, h0, h1 in zip(ds, ds[1:], (0.02, 0.085, 0.080, 0.065, 0.050), (0.085, 0.080, 0.065, 0.050, 0.022)):
+    for u0, u1, h0, h1 in zip(ds, ds[1:], *((((0.010, 0.036, 0.034, 0.028, 0.022), (0.036, 0.034, 0.028, 0.022, 0.010))) if young else ((0.02, 0.085, 0.080, 0.065, 0.050), (0.085, 0.080, 0.065, 0.050, 0.022)))):
         fin([P(u0, top(u0) * 0.97), P(u1, top(u1) * 0.97), P(u1 + 0.03, top(u1) + h1), P(u0 + 0.03, top(u0) + h0)])
-    for u0, u1, h0, h1 in ((0.58, 0.64, 0.055, 0.040), (0.64, 0.72, 0.040, 0.015)):
+    for u0, u1, h0, h1 in (((0.60, 0.65, 0.026, 0.022), (0.65, 0.72, 0.022, 0.008)) if young else ((0.58, 0.64, 0.055, 0.040), (0.64, 0.72, 0.040, 0.015))):
         fin([P(u0, -top(u0) * 0.88), P(u0 + 0.03, -top(u0) * 0.9 - h0), P(u1 + 0.03, -top(u1) * 0.9 - h1), P(u1, -top(u1) * 0.88)])
     for sgn in (1, -1):                                              # forked tail
         for a0, a1 in ((0.0, 0.35), (0.35, 0.7), (0.7, 1.0)):
@@ -264,9 +264,13 @@ def fish_set(young=False):
     return out_
 
 
+GROUP = 0
+
+
 def put_fish(fs, loc, size, heading, pitch=0.0, roll=0.0, kind=None):
     me = rnd.choice([m for k, m in fs if kind is None or k == kind])
     ob = link(bpy.data.objects.new("Fish", me))
+    ob["g"] = GROUP
     ob.matrix_world = Matrix.Translation(loc) @ Matrix.Rotation(heading, 4, "Z") @ Matrix.Rotation(pitch, 4, "Y") @ Matrix.Rotation(roll, 4, "X") @ Matrix.Scale(size, 4)
     return ob
 
@@ -347,6 +351,8 @@ def trawl(fs):
     for s in (1, -1):                                                 # bridles to the otter boards
         a, b = net_point(0, 0 if s > 0 else math.pi), Vector((s * 8.5, -10, 0.9))
         curve("Bridle", [[a.lerp(b, i / 30) - Vector((0, 0, 0.35 * math.sin(math.pi * i / 30))) for i in range(31)]], 0.022, steel, 3)
+    global GROUP
+    GROUP = 1
     # the catch: young fish swept down the funnel and packed in the cod end
     for _ in range(520):
         u, a, r = rnd.random() ** 0.8 * 0.80 + 0.03, rnd.uniform(0, 6.283), rnd.random() ** 0.5 * 0.86
@@ -354,6 +360,7 @@ def trawl(fs):
         p = c.lerp(net_point(u, a), r)
         p.z = max(p.z, ground(p.x, p.y) + 0.10)
         put_fish(fs, p, rnd.choice((0.14, 0.17, 0.2, 0.24, 0.42)), -math.pi / 2 + rnd.gauss(0, 0.7), rnd.gauss(0, 0.35), rnd.gauss(0, 0.4))
+    GROUP = 2
     for _ in range(950):
         u, a, r = rnd.uniform(0.80, 0.975), rnd.uniform(0, 6.283), rnd.random() ** 0.4 * 0.95
         c = net_point(u, math.pi / 2).lerp(net_point(u, -math.pi / 2), 0.5)
@@ -569,7 +576,9 @@ def build(assets):
         rep = json.loads(p.read_text())
     sea_bed(rep.get("sand", {}))
     fs = fish_set()
+    global GROUP
     trawl(fs)
+    GROUP = 3
     rocks(rep)
     weeds()
     plume()
@@ -581,6 +590,7 @@ def build(assets):
     for d, x, z, s, k in ((1.5, -0.27, -0.30, 0.27, 0), (1.9, 0.33, -0.05, 0.30, 1), (2.3, -0.42, 0.16, 0.29, 0), (2.0, 0.10, -0.52, 0.24, 2),
                           (2.8, 0.40, 0.42, 0.30, 0), (3.0, -0.20, 0.62, 0.30, 0), (3.2, 0.05, 0.02, 0.17, 1)):
         put_fish(fs, CAM + fwd * d + right * x * d * 0.95 + upv * z * d * 0.95, s, -math.pi / 2 + rnd.uniform(-0.9, 0.9), rnd.uniform(-0.25, 0.25), rnd.uniform(-0.2, 0.2), k)
+    GROUP = 4
     for _ in range(330):
         x, y = rnd.gauss(-0.6, 2.3), rnd.uniform(-5.6, 0.2)
         z = ground(x, y) + 0.15 + abs(rnd.gauss(0, 1.35))

@@ -117,6 +117,32 @@ def shirt_over_shalwar():
     D["kameez_v"] = v.astype(np.float32)
 
 
+def flatter_chest():
+    """Let the shirt front hang closer to the body instead of ballooning over the belly."""
+    v = D["kameez_v"].astype(np.float64)
+    tree = BVHTree.FromPolygons([Vector(map(float, p)) for p in D["body_v"]], faces_of("body"))
+    nz = float(D["J_neck01"][0][2])
+    ss = lambda x, a, b: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b - a), 0, 1))
+    w = ss(v[:, 2], nz - 0.46, nz - 0.34) * (1 - ss(v[:, 2], nz - 0.13, nz - 0.05)) * (1 - ss(np.abs(v[:, 0]), 0.15, 0.24))
+    w *= v[:, 1] < float(D["J_spine01"][0][1])
+    move = np.zeros_like(v)
+    for q in np.flatnonzero(w > 0.01):
+        hit, _, _, d = tree.find_nearest(Vector(v[q]))
+        if hit is not None and d > 0.016:
+            move[q] = (np.array(hit) - v[q]) * (1 - 0.016 / d) * 0.8 * w[q]
+    a, b = [], []
+    for q in faces_of("kameez"):
+        a += list(q)
+        b += list(q[1:]) + [q[0]]
+    a, b = np.array(a + b), np.array(b + a)
+    deg = np.bincount(a, minlength=len(v))[:, None]
+    for _ in range(12):                                               # smooth the correction, not the folds
+        m = np.zeros_like(v)
+        np.add.at(m, a, move[b])
+        move = 0.4 * move + 0.6 * m / deg
+    D["kameez_v"] = (v + move).astype(np.float32)
+
+
 def use(name, **look):
     """Switch every builder below to another posed character."""
     global D, SHIFT
@@ -126,6 +152,8 @@ def use(name, **look):
         relax_chest()
     if name.endswith(("stand", "hold", "wait", "pull")):
         shirt_over_shalwar()
+    if not name.endswith("slump"):
+        flatter_chest()
     LOOK.update(look)
 
 
@@ -697,6 +725,9 @@ def light(scene, rep, sun_az):
     so.rotation_quaternion = (-d).to_track_quat("-Z", "Y")
 
 
+AFTER_MAN = None
+
+
 def build(assets):
     scene = bpy.context.scene
     for ob in list(scene.objects):
@@ -704,6 +735,8 @@ def build(assets):
     rp = Path(assets) / "report.json"
     rep = json.loads(rp.read_text()) if rp.exists() else {}
     man()
+    if AFTER_MAN:
+        AFTER_MAN()
     deck = float(D["body_v"][:, 2].min()) - 0.004
     sv = D["shalwar_v"]
     back = sv[(np.abs(sv[:, 0]) < 0.2) & (sv[:, 1] > float(np.percentile(sv[:, 1], 70)))]
