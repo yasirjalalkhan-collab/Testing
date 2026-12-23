@@ -277,13 +277,19 @@ def launch(rep, main=(0.10, 0.42, 0.55), accent=(0.85, 0.55, 0.10), L=12.0, seed
             o.matrix_world = Matrix.Translation(p + n * 0.035) @ Matrix((ex, ey, n)).transposed().to_4x4()
     if trawler:                                                     # stern gantry, winch, warps and work lamps
         for s in (1, -1):
-            curve("Gantry", [[Vector((X(0.03), s * 1.35 * k, zd)), Vector((X(0.0), s * 1.2 * k, zd + 2.9 * k))]], 0.075 * k, iron, 6)
-        curve("Gantry top", [[Vector((X(0.0), -1.25 * k, zd + 2.9 * k)), Vector((X(0.0), 1.25 * k, zd + 2.9 * k))]], 0.085 * k, iron, 6)
+            foot = abs(h.p(0.05, 1.0).y) - 0.12 * k                  # the legs stand on deck, inside the bulwark
+            curve("Gantry", [[Vector((X(0.05), s * foot, zd)), Vector((X(0.0), s * 1.12 * k, zd + 2.9 * k))]], 0.065 * k, iron, 6)
+            curve("Gantry brace", [[Vector((X(0.14), s * foot, zd)), Vector((X(0.01), s * 1.13 * k, zd + 2.2 * k))]], 0.035 * k, iron, 4)
+            curve("Block strop", [[Vector((X(0.0), s * 1.0 * k, zd + 2.9 * k)), Vector((X(0.0), s * 1.0 * k, zd + 2.62 * k))]], 0.018 * k, iron, 3)
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.10 * k, minor_radius=0.045 * k, major_segments=32, minor_segments=14, location=(X(0.0), s * 1.0 * k, zd + 2.60 * k), rotation=(math.pi / 2, 0, 0))
+            bpy.context.object.data.materials.append(iron)
+            bpy.ops.object.shade_smooth()
+        curve("Gantry top", [[Vector((X(0.0), -1.17 * k, zd + 2.9 * k)), Vector((X(0.0), 1.17 * k, zd + 2.9 * k))]], 0.075 * k, iron, 6)
         bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=0.33 * k, depth=1.5 * k, location=(X(0.42), 0, zd + 0.45 * k), rotation=(math.pi / 2, 0, 0))
         bpy.context.object.data.materials.append(iron)
         warps = []
         for s in (1, -1):
-            a, b = Vector((X(0.0), s * 1.0 * k, zd + 2.75 * k)), Vector((X(0.0) - 15, s * 2.6, -0.9))
+            a, b = Vector((X(0.0), s * 1.0 * k, zd + 2.52 * k)), Vector((X(0.0) - 15, s * 2.6, -0.9))
             warps.append([a.lerp(b, i / 20) - Vector((0, 0, 0.7 * math.sin(math.pi * i / 20))) for i in range(21)])
         curve("Warps", warps, 0.020, iron, 3)
     if night:

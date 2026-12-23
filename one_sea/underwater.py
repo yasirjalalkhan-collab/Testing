@@ -187,10 +187,12 @@ def fish_material(back, side):
     return m
 
 
-def fish_mesh(name, bend, deep, mats):
+def fish_mesh(name, bend, deep, mats, young=False):
     """Unit-length fish, nose at +x 0.5; body, fins and eyes in one mesh, bent sideways as in a tail beat."""
     prof = [(0.0, 0.004), (0.02, 0.028), (0.06, 0.058), (0.12, 0.088), (0.20, 0.112), (0.30, 0.124), (0.42, 0.120), (0.54, 0.100),
             (0.66, 0.072), (0.76, 0.044), (0.83, 0.026), (0.87, 0.021), (0.89, 0.020)]
+    if young:                                                         # small fish: blunt head, big eye
+        prof[:4] = [(0.0, 0.010), (0.02, 0.046), (0.06, 0.078), (0.12, 0.102)]
     v, f, mi, seg = [], [], [], 18
     off = lambda u: bend * (u - 0.25) ** 2 * math.copysign(1, u - 0.25) if u > 0.25 else 0.0
     for u, r in prof:
@@ -223,8 +225,9 @@ def fish_mesh(name, bend, deep, mats):
             fin([root(a0), root(a1), tip(a1), tip(a0)])
         fin([P(0.24, -0.025, sgn * 0.052), P(0.29, -0.050, sgn * 0.056), P(0.38, -0.075, sgn * 0.100), P(0.36, -0.030, sgn * 0.105)])
     for sgn in (1, -1):                                              # eyes
-        for (r, dy, m) in ((0.0165, 0.0, 2), (0.0095, 0.0085, 3)):
-            k, c = len(v), Vector((0.5 - 0.075, sgn * (0.0265 + dy), 0.020 * deep))
+        big = 1.75 if young else 1.0
+        for (r, dy, m) in ((0.0165 * big, 0.0, 2), (0.0095 * big, 0.0085 * big, 3)):
+            k, c = len(v), Vector((0.5 - 0.075, sgn * ((0.0335 if young else 0.0265) + dy), 0.020 * deep))
             for i in range(7):
                 th = math.pi * (0.03 + 0.94 * i / 6)
                 for s in range(12):
@@ -240,7 +243,7 @@ def fish_mesh(name, bend, deep, mats):
     return me
 
 
-def fish_set():
+def fish_set(young=False):
     fin, t, p, out = nodes("Fin")
     p.inputs["Base Color"].default_value = (0.20, 0.21, 0.18, 1)
     p.inputs["Roughness"].default_value = 0.35
@@ -257,7 +260,7 @@ def fish_set():
     out_ = []
     for k, m in enumerate(kinds):
         for b in (-0.38, -0.16, 0.14, 0.36):
-            out_.append((k, fish_mesh(f"Fish {k} {b}", b, (1.0, 1.25, 1.45)[k], [m, fin, white, black])))
+            out_.append((k, fish_mesh(f"Fish {k} {b}", b, (1.0, 1.25, 1.45)[k], [m, fin, white, black], young)))
     return out_
 
 

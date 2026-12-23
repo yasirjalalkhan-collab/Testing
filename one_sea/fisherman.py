@@ -124,7 +124,7 @@ def use(name, **look):
     SHIFT = float(D["J_eyerest"][2]) - EYE if "J_eyerest" in D else 0.0
     if not name.endswith("slump"):
         relax_chest()
-    if name.endswith(("stand", "pull")):
+    if name.endswith(("stand", "hold", "wait", "pull")):
         shirt_over_shalwar()
     LOOK.update(look)
 
@@ -142,6 +142,17 @@ def load(name, mats, sub=1):
     me = mesh(name, [tuple(map(float, p)) for p in v], f, mats)
     if name + "_uv" in D:
         me.uv_layers.new(name="UV").data.foreach_set("uv", D[name + "_uv"].ravel())
+    if name in ("kameez", "shalwar"):                                 # upper part and skirt must face the same way
+        import bmesh
+        old = [p.normal.copy() for p in me.polygons]
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.faces.ensure_lookup_table()
+        if sum(f_.normal.dot(o_) < 0 for f_, o_ in zip(bm.faces, old)) > len(old) / 2:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.to_mesh(me)
+        bm.free()
     ob = link(bpy.data.objects.new(name.title(), me))
     if sub:
         s = ob.modifiers.new("Sub", "SUBSURF")
