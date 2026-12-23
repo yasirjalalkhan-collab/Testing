@@ -1,0 +1,112 @@
+name: One Sea shots
+
+# One still per shot (1-12). Results: branch one-sea-shots. one_sea/render.txt lists the shots to render.
+on:
+  push:
+    branches: [one-sea]
+    paths: ["one_sea/render.txt", ".github/workflows/one-sea-shots.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: one-sea-shots
+  cancel-in-progress: true
+
+env:
+  BLENDER_VERSION: "4.3.2"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      shots: ${{ steps.p.outputs.shots }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "shots=[$(tr -d ' \n' < one_sea/render.txt)]" >> "$GITHUB_OUTPUT"
+
+  still:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: ${{ fromJSON(needs.plan.outputs.shots) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender.tar.xz
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          file=blender-$BLENDER_VERSION-linux-x64.tar.xz
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then exit 0; fi
+          done
+          exit 1
+
+      - name: Unpack Blender
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+
+      - name: Fetch CC0 assets
+        run: python3 one_sea/assets.py one_sea_assets
+
+      - name: Render
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 --python one_sea/shots.py -- --shot ${{ matrix.shot }} \
+            --assets one_sea_assets --out out 2>&1 | grep -v -E "^Fra:|Remaining" | tail -n 60 | tee out.log
+          test -n "$(ls out/shot_*.png)"
+
+      - name: Keep the log
+        if: always()
+        run: mkdir -p out && cp out.log out/log_${{ matrix.shot }}.txt || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shot-${{ matrix.shot }}
+          path: out/
+          retention-days: 7
+
+  publish:
+    needs: still
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shot-*
+          path: /tmp/new
+          merge-multiple: true
+      - name: Add the new stills to branch one-sea-shots
+        run: |
+          mkdir -p /tmp/all
+          git archive origin/one-sea-shots 2>/dev/null | tar -x -C /tmp/all || true
+          cp -r /tmp/new/* /tmp/all/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan one-sea-shots-new
+          git rm -rf -q .
+          cp -r /tmp/all/* .
+          git add -A
+          git commit -q -m "One Sea shots (run ${{ github.run_id }})"
+          git push -f origin HEAD:one-sea-shots

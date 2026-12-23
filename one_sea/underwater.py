@@ -242,9 +242,15 @@ def fish_mesh(name, bend, deep, mats):
 
 def fish_set():
     fin, t, p, out = nodes("Fin")
-    p.inputs["Base Color"].default_value = (0.35, 0.36, 0.30, 1)
-    p.inputs["Roughness"].default_value = 0.4
-    p.inputs["Alpha"].default_value = 0.72
+    p.inputs["Base Color"].default_value = (0.20, 0.21, 0.18, 1)
+    p.inputs["Roughness"].default_value = 0.35
+    w = nd(t, "ShaderNodeTexWave", wave_type="BANDS", bands_direction="X")
+    w.inputs["Scale"].default_value, w.inputs["Distortion"].default_value = 28, 1.5
+    t.links.new(nd(t, "ShaderNodeTexCoord").outputs["Object"], w.inputs["Vector"])
+    mr = nd(t, "ShaderNodeMapRange")
+    mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = 0.22, 0.75
+    t.links.new(w.outputs["Fac"], mr.inputs["Value"])
+    t.links.new(mr.outputs[0], p.inputs["Alpha"])
     white, black = plain("Eye ring", (0.65, 0.62, 0.45), 0.25, 0.4), plain("Pupil", (0.004, 0.004, 0.004), 0.05)
     kinds = [fish_material((0.05, 0.11, 0.12), (0.36, 0.41, 0.41)), fish_material((0.16, 0.12, 0.05), (0.42, 0.36, 0.20)),
              fish_material((0.22, 0.07, 0.05), (0.46, 0.22, 0.16))]

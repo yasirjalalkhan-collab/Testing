@@ -2,9 +2,7 @@ name: Render One Sea test
 
 # Realism test stills. Results: branches one-sea-out-underwater and one-sea-out-fisherman.
 on:
-  push:
-    branches: [one-sea]
-    paths: ["one_sea/underwater.py", "one_sea/fisherman.py", "one_sea/char/**", "one_sea/assets.py", ".github/workflows/one-sea.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: write

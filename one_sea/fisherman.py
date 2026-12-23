@@ -22,6 +22,9 @@ rnd = random.Random(4)
 D = dict(np.load(HERE / "char" / "fisherman.npz"))
 
 
+NECK_Z = float(D["J_neck01"][0][2])
+
+
 def relax_chest():
     """Iron out the hard horizontal crease under the chest; the other folds stay."""
     v = D["kameez_v"].astype(np.float64)
@@ -33,7 +36,7 @@ def relax_chest():
         i += k
     a, b = np.array(a + b), np.array(b + a)
     deg = np.bincount(a, minlength=len(v))[:, None]
-    ch = v[:, 2]
+    ch = v[:, 2] - (float(D["J_neck01"][0][2]) - NECK_Z)          # heights as in the sitting figure
     w = np.clip((ch - 1.10) / 0.05, 0, 1) * np.clip((1.36 - ch) / 0.05, 0, 1) * np.clip((0.215 - np.abs(v[:, 0])) / 0.04, 0, 1) * (v[:, 1] < -0.02)
     f, i = [], 0
     for k in D["body_n"]:
@@ -53,7 +56,7 @@ def relax_chest():
         for _ in range(4):
             e[1:-1] = (e[:-2] + e[1:-1] * 2 + e[2:]) / 4
     for q in inside:
-        k = np.clip((v[q, 2] - 1.09) / 0.265, 0, 1)
+        k = np.clip((ch[q] - 1.09) / 0.265, 0, 1)
         line = np.interp(v[q, 0], xs, bot) * (1 - k) + np.interp(v[q, 0], xs, top) * k
         v[q, 1] += min(1.0, w[q] * 1.5) * (min(v[q, 1], line) - v[q, 1])
     for step in range(18):
@@ -70,6 +73,63 @@ def relax_chest():
 
 
 relax_chest()
+LOOK = dict(cloth=(0.155, 0.185, 0.190), cloth2=(0.140, 0.165, 0.172), white=0.20, tan=(0.56, 0.56, 0.56),
+            cap=((0.42, 0.37, 0.28), (0.17, 0.018, 0.016), (0.40, 0.33, 0.23), (0.035, 0.030, 0.045), (0.50, 0.24, 0.05), (0.15, 0.018, 0.016)))
+EYE = 1.612                                                      # rest height of the eyes the hair masks were drawn for
+
+
+def faces_of(k):
+    f, i = [], 0
+    for n in D[k + "_n"]:
+        f.append(tuple(int(x) for x in D[k + "_i"][i:i + n]))
+        i += n
+    return f
+
+
+def shirt_over_shalwar():
+    """The two garments were draped one at a time; lift the shirt clear of the trousers and let it fall smooth again."""
+    v = D["kameez_v"].astype(np.float64)
+    tree = BVHTree.FromPolygons([Vector(map(float, p)) for p in D["shalwar_v"]], faces_of("shalwar"))
+    a, b = [], []
+    for q in faces_of("kameez"):
+        a += list(q)
+        b += list(q[1:]) + [q[0]]
+    a, b = np.array(a + b), np.array(b + a)
+    deg = np.bincount(a, minlength=len(v))[:, None]
+    waist = float(D["J_neck01"][0][2]) - 0.42
+    sel = np.flatnonzero(v[:, 2] < waist)
+    axis = v[sel, :2].mean(0)
+    w = np.clip((waist + 0.02 - v[:, 2]) / 0.08, 0, 1)[:, None]
+    for _ in range(26):
+        for q in sel:
+            p = Vector(v[q])
+            o = Vector((p.x - axis[0], p.y - axis[1], 0))
+            if o.length < 1e-4:
+                continue
+            o.normalize()
+            far = p + o * 0.40                                        # nearest trouser cloth seen from outside
+            hit = tree.ray_cast(far, -o, 0.40 + 0.012)
+            if hit[0] is not None:
+                v[q] = np.array(hit[0] + o * 0.012)
+        m = np.zeros_like(v)
+        np.add.at(m, a, v[b])
+        v += (m / deg - v) * (0.42 * w)
+    D["kameez_v"] = v.astype(np.float32)
+
+
+def use(name, **look):
+    """Switch every builder below to another posed character."""
+    global D, SHIFT
+    D = dict(np.load(HERE / "char" / f"{name}.npz"))
+    SHIFT = float(D["J_eyerest"][2]) - EYE if "J_eyerest" in D else 0.0
+    if not name.endswith("slump"):
+        relax_chest()
+    if name.endswith(("stand", "pull")):
+        shirt_over_shalwar()
+    LOOK.update(look)
+
+
+SHIFT = 0.0
 J = lambda k, end=0: Vector(map(float, D["J_" + k][end]))
 
 
@@ -130,7 +190,7 @@ def times(t, sock, col, fac=1.0):
 def skin_mat():
     m, t, p, _ = nodes("Skin")
     im = image(t, HERE / "char" / "skin.jpg")
-    c = times(t, im.outputs[0], (0.56, 0.56, 0.56))
+    c = times(t, im.outputs[0], LOOK["tan"])
     blot = nd(t, "ShaderNodeValToRGB")
     blot.color_ramp.elements[0].position, blot.color_ramp.elements[1].position = 0.3, 0.7
     blot.color_ramp.elements[0].color, blot.color_ramp.elements[1].color = (0.74, 0.70, 0.68, 1), (1.05, 1.03, 1.0, 1)
@@ -246,9 +306,9 @@ def hair_mat():
     e = r.color_ramp.elements
     e[0].position, e[0].color = 0.0, (0.018, 0.014, 0.012, 1)
     e[1].position, e[1].color = 1.0, (0.55, 0.53, 0.50, 1)
-    x = e.new(0.80)
+    x = e.new(1.0 - LOOK["white"])
     x.color = (0.035, 0.028, 0.024, 1)
-    x = e.new(0.86)
+    x = e.new(1.0 - LOOK["white"] * 0.7)
     x.color = (0.36, 0.34, 0.32, 1)
     t.links.new(hi.outputs["Random"], r.inputs[0])
     t.links.new(r.outputs[0], h.inputs["Color"])
@@ -260,13 +320,13 @@ def hair_mat():
 def cap():
     """Sindhi cap: a stiff embroidered band with the arched opening over the forehead."""
     rest = D["rest"]
-    head = rest[(rest[:, 2] > 1.60) & (np.abs(rest[:, 0]) < 0.12)]
+    head = rest[(rest[:, 2] > 1.60 + SHIFT) & (np.abs(rest[:, 0]) < 0.12)]
     c = Vector((0, float(head[:, 1].min() + head[:, 1].max()) / 2, 0))
     N, rows = 96, 22
     tilt = 0.10                                                       # a little lower at the back
 
     def radius(a, z):
-        s = head[np.abs(head[:, 2] - z) < 0.010]
+        s = head[np.abs(head[:, 2] - SHIFT - z) < 0.010]
         d = np.arctan2(s[:, 1] - c.y, s[:, 0])
         r = np.hypot(s[:, 0], s[:, 1] - c.y)
         k = np.abs((d - a + math.pi) % (2 * math.pi) - math.pi) < 0.22
@@ -293,7 +353,7 @@ def cap():
                 k = (q - 0.78) / 0.22
                 r = base[i] * 0.945 * (1 - k ** 1.6 * 0.995)
                 z = z1 + 0.0085 * math.sin(k * math.pi / 2)
-            v.append((c.x + r * math.cos(a), c.y + r * math.sin(a), z))
+            v.append((c.x + r * math.cos(a), c.y + r * math.sin(a), z + SHIFT))
             uv.append((i / N, q))
     for j in range(rows):
         for i in range(N):
@@ -320,9 +380,10 @@ def cap():
     r = nd(t, "ShaderNodeValToRGB")
     r.color_ramp.interpolation = "CONSTANT"
     e = r.color_ramp.elements
-    e[0].position, e[0].color = 0.0, (0.42, 0.37, 0.28, 1)
-    e[1].position, e[1].color = 0.13, (0.17, 0.018, 0.016, 1)
-    for pos, col in ((0.30, (0.40, 0.33, 0.23)), (0.37, (0.035, 0.030, 0.045)), (0.56, (0.50, 0.24, 0.05)), (0.64, (0.15, 0.018, 0.016))):
+    CP = LOOK["cap"]
+    e[0].position, e[0].color = 0.0, (*CP[0], 1)
+    e[1].position, e[1].color = 0.13, (*CP[1], 1)
+    for pos, col in ((0.30, CP[2]), (0.37, CP[3]), (0.56, CP[4]), (0.64, CP[5])):
         x = e.new(pos)
         x.color = (*col, 1)
     t.links.new(mth("MULTIPLY", dia, 1.0), r.inputs[0])
@@ -331,7 +392,10 @@ def cap():
     t.links.new(noise_tex(t, 30, 8), fade.inputs[0])
     t.links.new(times(t, r.outputs[0], fade.outputs[0], 0.9), p.inputs["Base Color"])
     p.inputs["Roughness"].default_value, p.inputs["Sheen Weight"].default_value = 0.85, 0.3
-    b = bump(t, dia, 0.5, 0.0015)
+    th = nd(t, "ShaderNodeTexWave", wave_type="BANDS", bands_direction="DIAGONAL")
+    th.inputs["Scale"].default_value, th.inputs["Distortion"].default_value = 9.0, 2.0
+    t.links.new(mp.outputs[0], th.inputs["Vector"])
+    b = bump(t, th.outputs["Fac"], 0.8, 0.0012, bump(t, dia, 0.9, 0.0025))
     t.links.new(bump(t, noise_tex(t, 700, 3), 0.5, 0.0008, b), p.inputs["Normal"])
     me = mesh("Cap", v, f, [m])
     lay = me.uv_layers.new(name="UV")
@@ -428,7 +492,7 @@ def man():
     for g, fn in (("beard", beard_weight), ("scalp", scalp_weight)):
         vg = body.vertex_groups.new(name=g)
         for i, p in enumerate(rest):
-            w = fn(p)
+            w = fn((p[0], p[1], p[2] - SHIFT))
             if w > 0.01:
                 vg.add([i], w, "REPLACE")
     hair(body, "Beard", "beard", 3400, 0.30, 2 if False else 2, 9, 0.0035)
@@ -439,7 +503,7 @@ def man():
     load("eyes", [m], 1)
     load("eyebrows", [card_mat("Brow", HERE / "char" / "brow.png", (0.035, 0.028, 0.024))], 1)
     load("eyelashes", [card_mat("Lash", HERE / "char" / "lash.png", (0.010, 0.008, 0.007))], 1)
-    for n, col in (("kameez", (0.155, 0.185, 0.190)), ("shalwar", (0.140, 0.165, 0.172))):
+    for n, col in (("kameez", LOOK["cloth"]), ("shalwar", LOOK["cloth2"])):
         ob = load(n, [cotton(n, col)], 2)
         sm = ob.modifiers.new("Ease", "SMOOTH")
         sm.factor, sm.iterations = 0.5, 2
@@ -448,7 +512,7 @@ def man():
         dp.strength, dp.mid_level = (0.004 if n == "kameez" else -0.004), 0.0
         sd = ob.modifiers.new("Thick", "SOLIDIFY")
         sd.thickness = 0.0016
-    collar(cotton("Collar", (0.155, 0.185, 0.190)))
+    collar(cotton("Collar", LOOK["cloth"]))
     cap()
     return body
 
