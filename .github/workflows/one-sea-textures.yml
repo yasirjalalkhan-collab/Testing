@@ -1,0 +1,23 @@
+name: One Sea textures
+
+# Fetches the CC0 scans used by the scenes once and stores them on the branch one-sea-textures.
+on:
+  push:
+    branches: [one-sea]
+    paths: [".github/workflows/one-sea-textures.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -c "import sys; sys.path.insert(0,'one_sea'); import assets; assets.SKIES={}; assets.main('/tmp/a/one_sea_assets')"
+          find /tmp/a -type f -size +20M -print
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan t && git rm -rf -q . && cp -r /tmp/a/* . && git add -A && git commit -q -m "CC0 scans" && git push -f origin HEAD:one-sea-textures
