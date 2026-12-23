@@ -83,7 +83,7 @@ def sand_material(a):
     m, t, p, out = nodes("Sea bed")
     tc = nd(t, "ShaderNodeTexCoord")
     mp = nd(t, "ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (0.42, 0.42, 0.42)
+    mp.inputs["Scale"].default_value = (0.85, 0.85, 0.85)
     t.links.new(tc.outputs["Object"], mp.inputs["Vector"])
 
     def img(path, colour):
@@ -101,17 +101,20 @@ def sand_material(a):
     mix.inputs["Factor"].default_value = 0.8
     cr = nd(t, "ShaderNodeValToRGB")
     cr.color_ramp.elements[0].position, cr.color_ramp.elements[1].position = 0.38, 0.62
-    cr.color_ramp.elements[0].color, cr.color_ramp.elements[1].color = (0.30, 0.34, 0.24, 1), (1, 0.96, 0.86, 1)
+    cr.color_ramp.elements[0].color, cr.color_ramp.elements[1].color = (0.55, 0.56, 0.45, 1), (1, 0.97, 0.90, 1)
     t.links.new(big.outputs["Fac"], cr.inputs[0])
     t.links.new(cr.outputs[0], mix.inputs["B"])
     if "col" in a:
         t.links.new(img(a["col"], True), mix.inputs["A"])
     else:
         mix.inputs["A"].default_value = (0.42, 0.35, 0.25, 1)
-    t.links.new(mix.outputs["Result"], p.inputs["Base Color"])
+    br = nd(t, "ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
+    br.inputs["Factor"].default_value, br.inputs["B"].default_value = 1.0, (2.1, 1.85, 1.5, 1)
+    t.links.new(mix.outputs["Result"], br.inputs["A"])
+    t.links.new(br.outputs["Result"], p.inputs["Base Color"])
     if "nor" in a:
         nm = nd(t, "ShaderNodeNormalMap")
-        nm.inputs["Strength"].default_value = 1.4
+        nm.inputs["Strength"].default_value = 0.6
         t.links.new(img(a["nor"], False), nm.inputs["Color"])
         t.links.new(nm.outputs[0], p.inputs["Normal"])
     return m
@@ -158,8 +161,19 @@ def fish_material(back, side):
     mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = -0.10, 0.22
     t.links.new(ad.outputs[0], mr.inputs["Value"])
     t.links.new(mr.outputs[0], r.inputs[0])
-    t.links.new(r.outputs[0], p.inputs["Base Color"])
-    p.inputs["Metallic"].default_value, p.inputs["Roughness"].default_value = 0.55, 0.28
+    sp = nd(t, "ShaderNodeTexNoise")
+    sp.inputs["Scale"].default_value, sp.inputs["Detail"].default_value = 38, 3
+    t.links.new(tc.outputs["Object"], sp.inputs["Vector"])
+    sr = nd(t, "ShaderNodeValToRGB")
+    sr.color_ramp.elements[0].position, sr.color_ramp.elements[1].position = 0.40, 0.56
+    sr.color_ramp.elements[0].color, sr.color_ramp.elements[1].color = (0.34, 0.36, 0.34, 1), (1, 1, 1, 1)
+    t.links.new(sp.outputs["Fac"], sr.inputs[0])
+    mu = nd(t, "ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
+    mu.inputs["Factor"].default_value = 0.75
+    t.links.new(r.outputs[0], mu.inputs["A"])
+    t.links.new(sr.outputs[0], mu.inputs["B"])
+    t.links.new(mu.outputs["Result"], p.inputs["Base Color"])
+    p.inputs["Metallic"].default_value, p.inputs["Roughness"].default_value = 0.22, 0.34
     mp = nd(t, "ShaderNodeMapping")
     mp.inputs["Scale"].default_value = (70, 20, 95)
     t.links.new(tc.outputs["Object"], mp.inputs["Vector"])
@@ -167,7 +181,7 @@ def fish_material(back, side):
     vo.inputs["Scale"].default_value = 1
     t.links.new(mp.outputs[0], vo.inputs["Vector"])
     b = nd(t, "ShaderNodeBump")
-    b.inputs["Strength"].default_value, b.inputs["Distance"].default_value = 0.35, 0.004
+    b.inputs["Strength"].default_value, b.inputs["Distance"].default_value = 0.95, 0.006
     t.links.new(vo.outputs["Distance"], b.inputs["Height"])
     t.links.new(b.outputs[0], p.inputs["Normal"])
     return m
@@ -288,7 +302,7 @@ def curve(name, lines, radius, mat, res=1):
 
 
 def trawl(fs):
-    twine = plain("Net twine", (0.05, 0.20, 0.13), 0.75, 0, 0.5, 300)
+    twine = plain("Net twine", (0.018, 0.050, 0.036), 0.75, 0, 0.5, 300)
     rope = plain("Rope", (0.36, 0.29, 0.17), 0.9, 0, 0.8, 120)
     steel = plain("Rusty steel", (0.23, 0.10, 0.05), 0.75, 0.5, 0.7, 14)
     rubber = plain("Rubber", (0.035, 0.035, 0.035), 0.7, 0, 0.5, 30)
@@ -298,7 +312,7 @@ def trawl(fs):
         for i in range(N):
             a0 = 2 * math.pi * i / N
             lines.append([net_point(j / steps, a0 + d * turns * 2 * math.pi * (j / steps) ** 0.8) for j in range(steps + 1)])
-    curve("Net", lines, 0.0055, twine, 0)
+    curve("Net", lines, 0.0068, twine, 0)
     for u in (0.35, 0.6, 0.8):                                        # strengthening ropes
         curve("Belly rope", [[net_point(u, 2 * math.pi * i / 96) for i in range(97)]], 0.014, rope)
     head = [net_point(0, math.pi * i / 60) for i in range(61)]
@@ -419,7 +433,7 @@ def plume():
     t.nodes.clear()
     out = nd(t, "ShaderNodeOutputMaterial")
     vol = nd(t, "ShaderNodeVolumePrincipled")
-    vol.inputs["Color"].default_value = (0.62, 0.52, 0.36, 1)
+    vol.inputs["Color"].default_value = (0.74, 0.58, 0.36, 1)
     vol.inputs["Anisotropy"].default_value = 0.2
     geo = nd(t, "ShaderNodeNewGeometry")
     sep = nd(t, "ShaderNodeSeparateXYZ")
@@ -438,12 +452,12 @@ def plume():
                 q.inputs[i].default_value = x
         return q.outputs[0]
     ax = m2("ABSOLUTE", sep.outputs["X"], 0)
-    edge = m2("SUBTRACT", 1, m2("MULTIPLY", m2("ABSOLUTE", m2("SUBTRACT", ax, 4.7), 0), 0.42), True)      # two rolling banks beside the net
-    low = m2("SUBTRACT", 1, m2("DIVIDE", sep.outputs["Z"], m2("ADD", 0.45, m2("MULTIPLY", sep.outputs["Y"], 0.17))), True)
-    start = m2("MULTIPLY", m2("SUBTRACT", sep.outputs["Y"], 0.35), 0.7, True)
+    edge = m2("SUBTRACT", 1, m2("MULTIPLY", m2("ABSOLUTE", m2("SUBTRACT", ax, 4.6), 0), 0.34), True)      # two rolling banks beside the net
+    low = m2("SUBTRACT", 1, m2("DIVIDE", sep.outputs["Z"], m2("ADD", 0.55, m2("MULTIPLY", sep.outputs["Y"], 0.36))), True)
+    start = m2("MULTIPLY", m2("SUBTRACT", sep.outputs["Y"], -0.15), 0.8, True)
     puff = m2("MULTIPLY", m2("SUBTRACT", n.outputs["Fac"], 0.42), 4.5, True)
     dens = m2("MULTIPLY", m2("MULTIPLY", m2("MULTIPLY", edge, low), start), puff)
-    t.links.new(m2("MULTIPLY", dens, 2.4), vol.inputs["Density"])
+    t.links.new(m2("MULTIPLY", dens, 15.0), vol.inputs["Density"])
     t.links.new(vol.outputs[0], out.inputs["Volume"])
     ob.data.materials.append(m)
 
@@ -459,9 +473,9 @@ def water_and_light(scene):
     t.links.new(sep.outputs["Z"], r.inputs[0])
     e = r.color_ramp.elements
     e[0].position, e[0].color = 0.0, (0.012, 0.060, 0.070, 1)
-    e[1].position, e[1].color = 1.0, (0.30, 0.72, 0.70, 1)
+    e[1].position, e[1].color = 1.0, (0.26, 0.66, 0.74, 1)
     x = e.new(0.35)
-    x.color = (0.045, 0.21, 0.22, 1)
+    x.color = (0.035, 0.17, 0.23, 1)
     t.links.new(r.outputs[0], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = 0.75
     sd = bpy.data.lights.new("Sun", "SUN")
@@ -510,8 +524,8 @@ def water_and_light(scene):
     t = m.node_tree
     t.nodes.clear()
     ab, sca, ad = nd(t, "ShaderNodeVolumeAbsorption"), nd(t, "ShaderNodeVolumeScatter"), nd(t, "ShaderNodeAddShader")
-    ab.inputs["Color"].default_value, ab.inputs["Density"].default_value = (0.20, 0.78, 0.80, 1), 0.085
-    sca.inputs["Color"].default_value, sca.inputs["Density"].default_value = (0.45, 0.88, 0.86, 1), 0.032
+    ab.inputs["Color"].default_value, ab.inputs["Density"].default_value = (0.22, 0.70, 0.84, 1), 0.060
+    sca.inputs["Color"].default_value, sca.inputs["Density"].default_value = (0.40, 0.78, 0.90, 1), 0.024
     sca.inputs["Anisotropy"].default_value = 0.55
     t.links.new(ab.outputs[0], ad.inputs[0])
     t.links.new(sca.outputs[0], ad.inputs[1])
@@ -565,6 +579,13 @@ def build(assets):
             continue
         put_fish(fs, (x, y, z), rnd.choice((0.11, 0.13, 0.15, 0.18, 0.22)), -math.pi / 2 + rnd.gauss(0, 0.55), rnd.gauss(0, 0.2), rnd.gauss(0, 0.15), rnd.choice((0, 0, 0, 1, 2)))
     water_and_light(scene)
+    for sx in (-1, 1):
+        ld = bpy.data.lights.new("Diver lamp", "SPOT")
+        ld.energy, ld.color, ld.spot_size, ld.spot_blend, ld.shadow_soft_size = 420, (1.0, 0.84, 0.66), math.radians(95), 1.0, 0.12
+        lo = link(bpy.data.objects.new("Diver lamp", ld))
+        lo.location = CAM + right * sx * 0.9 + upv * 0.5 - fwd * 0.3
+        lo.rotation_mode = "QUATERNION"
+        lo.rotation_quaternion = (fwd - right * sx * 0.12 - upv * 0.1).to_track_quat("-Z", "Y")
     cd = bpy.data.cameras.new("Cam")
     cd.lens, cd.sensor_fit, cd.sensor_height, cd.clip_end = LENS, "VERTICAL", 36, 400
     cd.dof.use_dof, cd.dof.focus_distance, cd.dof.aperture_fstop = True, 6.5, 2.8

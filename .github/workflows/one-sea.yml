@@ -4,7 +4,7 @@ name: Render One Sea test
 on:
   push:
     branches: [one-sea]
-    paths: ["one_sea/**", ".github/workflows/one-sea.yml"]
+    paths: ["one_sea/underwater.py", "one_sea/assets.py", ".github/workflows/one-sea.yml"]
 
 permissions:
   contents: write
