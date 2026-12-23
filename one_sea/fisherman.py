@@ -19,7 +19,57 @@ import underwater as U  # noqa: E402  (helpers and the fish)
 from underwater import link, mesh, nd, nodes, plain  # noqa: E402
 
 rnd = random.Random(4)
-D = np.load(HERE / "char" / "fisherman.npz")
+D = dict(np.load(HERE / "char" / "fisherman.npz"))
+
+
+def relax_chest():
+    """Iron out the hard horizontal crease under the chest; the other folds stay."""
+    v = D["kameez_v"].astype(np.float64)
+    a, b, i = [], [], 0
+    for k in D["kameez_n"]:
+        q = D["kameez_i"][i:i + k]
+        a += list(q)
+        b += list(np.roll(q, -1))
+        i += k
+    a, b = np.array(a + b), np.array(b + a)
+    deg = np.bincount(a, minlength=len(v))[:, None]
+    ch = v[:, 2]
+    w = np.clip((ch - 1.10) / 0.05, 0, 1) * np.clip((1.36 - ch) / 0.05, 0, 1) * np.clip((0.215 - np.abs(v[:, 0])) / 0.04, 0, 1) * (v[:, 1] < -0.02)
+    f, i = [], 0
+    for k in D["body_n"]:
+        f.append(tuple(int(x) for x in D["body_i"][i:i + k]))
+        i += k
+    tree = BVHTree.FromPolygons([Vector(map(float, p)) for p in D["body_v"]], f)
+    inside = np.flatnonzero(w[:] > 0.02)
+    # hang the front in a straight line from the chest to the belly, as loose cotton does
+    fr = v[:, 1] < -0.02
+    col = lambda x, z0, z1: [y for y in v[fr & (np.abs(v[:, 0] - x) < 0.025) & (ch > z0) & (ch < z1), 1]]
+    xs = np.linspace(-0.2, 0.2, 21)
+    top = np.array([np.min(col(x, 1.33, 1.38) or [np.nan]) for x in xs])
+    bot = np.array([np.min(col(x, 1.06, 1.12) or [np.nan]) for x in xs])
+    for e in (top, bot):
+        ok = ~np.isnan(e)
+        e[:] = np.interp(xs, xs[ok], e[ok])
+        for _ in range(4):
+            e[1:-1] = (e[:-2] + e[1:-1] * 2 + e[2:]) / 4
+    for q in inside:
+        k = np.clip((v[q, 2] - 1.09) / 0.265, 0, 1)
+        line = np.interp(v[q, 0], xs, bot) * (1 - k) + np.interp(v[q, 0], xs, top) * k
+        v[q, 1] += min(1.0, w[q] * 1.5) * (min(v[q, 1], line) - v[q, 1])
+    for step in range(18):
+        m = np.zeros_like(v)
+        np.add.at(m, a, v[b])
+        v += (m / deg - v) * (0.6 * w[:, None])
+        if step % 6 == 5:                                             # never let the cloth sink into the chest
+            for q in inside:
+                c, n, _, _ = tree.find_nearest(Vector(v[q]))
+                gap = (Vector(v[q]) - c).dot(n)
+                if gap < 0.014:
+                    v[q] += np.array(n * (0.014 - gap))
+    D["kameez_v"] = v.astype(np.float32)
+
+
+relax_chest()
 J = lambda k, end=0: Vector(map(float, D["J_" + k][end]))
 
 
@@ -80,14 +130,14 @@ def times(t, sock, col, fac=1.0):
 def skin_mat():
     m, t, p, _ = nodes("Skin")
     im = image(t, HERE / "char" / "skin.jpg")
-    c = times(t, im.outputs[0], (0.72, 0.60, 0.50))
+    c = times(t, im.outputs[0], (0.56, 0.56, 0.56))
     blot = nd(t, "ShaderNodeValToRGB")
     blot.color_ramp.elements[0].position, blot.color_ramp.elements[1].position = 0.3, 0.7
-    blot.color_ramp.elements[0].color, blot.color_ramp.elements[1].color = (0.80, 0.72, 0.68, 1), (1.05, 1.02, 1.0, 1)
+    blot.color_ramp.elements[0].color, blot.color_ramp.elements[1].color = (0.74, 0.70, 0.68, 1), (1.05, 1.03, 1.0, 1)
     t.links.new(noise_tex(t, 26, 5), blot.inputs[0])
     c = times(t, c, blot.outputs[0], 0.8)
     t.links.new(c, p.inputs["Base Color"])
-    p.inputs["Subsurface Weight"].default_value, p.inputs["Subsurface Scale"].default_value = 0.22, 0.006
+    p.inputs["Subsurface Weight"].default_value, p.inputs["Subsurface Scale"].default_value = 0.12, 0.004
     p.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.18)
     r = nd(t, "ShaderNodeMapRange")
     r.inputs["To Min"].default_value, r.inputs["To Max"].default_value = 0.36, 0.62
@@ -121,11 +171,11 @@ def cotton(name, col, stripe=False):
     t.links.new(noise_tex(t, 5.5, 9, 0.65), r.inputs[0])
     st = nd(t, "ShaderNodeValToRGB")                               # salt and fish-oil stains
     st.color_ramp.elements[0].position, st.color_ramp.elements[1].position = 0.56, 0.68
-    st.color_ramp.elements[0].color, st.color_ramp.elements[1].color = (1, 1, 1, 1), (0.62, 0.55, 0.45, 1)
+    st.color_ramp.elements[0].color, st.color_ramp.elements[1].color = (1, 1, 1, 1), (0.50, 0.43, 0.34, 1)
     t.links.new(noise_tex(t, 3.1, 10, 0.7), st.inputs[0])
-    t.links.new(times(t, r.outputs[0], st.outputs[0], 0.8), p.inputs["Base Color"])
-    p.inputs["Roughness"].default_value, p.inputs["Sheen Weight"].default_value = 0.92, 0.25
-    p.inputs["Subsurface Weight"].default_value, p.inputs["Subsurface Scale"].default_value = 0.10, 0.004
+    t.links.new(times(t, r.outputs[0], st.outputs[0], 1.0), p.inputs["Base Color"])
+    p.inputs["Roughness"].default_value, p.inputs["Sheen Weight"].default_value = 0.95, 0.08
+    p.inputs["Subsurface Weight"].default_value, p.inputs["Subsurface Scale"].default_value = 0.04, 0.003
     waves = []
     for d in ("X", "Z"):
         w = nd(t, "ShaderNodeTexWave", wave_type="BANDS", bands_direction=d)
@@ -135,8 +185,8 @@ def cotton(name, col, stripe=False):
     a = nd(t, "ShaderNodeMath", operation="ADD")
     t.links.new(waves[0], a.inputs[0])
     t.links.new(waves[1], a.inputs[1])
-    b = bump(t, noise_tex(t, 38, 6), 0.45, 0.004)
-    t.links.new(bump(t, a.outputs[0], 0.22, 0.0008, b), p.inputs["Normal"])
+    b = bump(t, noise_tex(t, 21, 7), 0.75, 0.010)
+    t.links.new(bump(t, a.outputs[0], 0.45, 0.0010, b), p.inputs["Normal"])
     return m
 
 
@@ -168,15 +218,15 @@ def scalp_weight(p):
     return behind * side * ear
 
 
-def hair(ob, name, group, count, length, mat_slot, children, rough):
+def hair(ob, name, group, count, k, mat_slot, children, rough):
     ps = ob.modifiers.new(name, "PARTICLE_SYSTEM").particle_system
     s = ps.settings
     ps.seed = 3
-    s.type, s.count, s.hair_length, s.hair_step = "HAIR", count, length, 4
+    s.type, s.count, s.hair_length, s.hair_step = "HAIR", count, 0.02, 4
     s.use_advanced_hair = True
     ps.vertex_group_density = group
     s.use_modifier_stack = False
-    s.normal_factor, s.factor_random, s.object_align_factor = 0.010, 0.006, (0, -0.002, -0.016)
+    s.normal_factor, s.factor_random, s.object_align_factor = 0.010 * k, 0.006 * k, (0, -0.002 * k, -0.016 * k)
     s.child_type, s.rendered_child_count, s.child_radius = "INTERPOLATED", children, 0.004
     s.roughness_1, s.roughness_1_size, s.roughness_endpoint, s.roughness_2 = rough, 0.02, rough * 1.5, rough
     s.child_length, s.clump_factor = 0.9, 0.15
@@ -196,10 +246,10 @@ def hair_mat():
     e = r.color_ramp.elements
     e[0].position, e[0].color = 0.0, (0.018, 0.014, 0.012, 1)
     e[1].position, e[1].color = 1.0, (0.55, 0.53, 0.50, 1)
-    x = e.new(0.58)
+    x = e.new(0.80)
     x.color = (0.035, 0.028, 0.024, 1)
-    x = e.new(0.70)
-    x.color = (0.42, 0.40, 0.38, 1)
+    x = e.new(0.86)
+    x.color = (0.36, 0.34, 0.32, 1)
     t.links.new(hi.outputs["Random"], r.inputs[0])
     t.links.new(r.outputs[0], h.inputs["Color"])
     h.inputs["Roughness"].default_value, h.inputs["Radial Roughness"].default_value = 0.35, 0.45
@@ -270,9 +320,9 @@ def cap():
     r = nd(t, "ShaderNodeValToRGB")
     r.color_ramp.interpolation = "CONSTANT"
     e = r.color_ramp.elements
-    e[0].position, e[0].color = 0.0, (0.72, 0.66, 0.52, 1)
-    e[1].position, e[1].color = 0.13, (0.28, 0.030, 0.025, 1)
-    for pos, col in ((0.30, (0.62, 0.54, 0.40)), (0.37, (0.035, 0.030, 0.045)), (0.56, (0.50, 0.24, 0.05)), (0.64, (0.24, 0.028, 0.025))):
+    e[0].position, e[0].color = 0.0, (0.42, 0.37, 0.28, 1)
+    e[1].position, e[1].color = 0.13, (0.17, 0.018, 0.016, 1)
+    for pos, col in ((0.30, (0.40, 0.33, 0.23)), (0.37, (0.035, 0.030, 0.045)), (0.56, (0.50, 0.24, 0.05)), (0.64, (0.15, 0.018, 0.016))):
         x = e.new(pos)
         x.color = (*col, 1)
     t.links.new(mth("MULTIPLY", dia, 1.0), r.inputs[0])
@@ -381,24 +431,24 @@ def man():
             w = fn(p)
             if w > 0.01:
                 vg.add([i], w, "REPLACE")
-    hair(body, "Beard", "beard", 2600, 0.017, 2 if False else 2, 9, 0.0035)
-    hair(body, "Scalp", "scalp", 2200, 0.010, 2, 8, 0.0015)
+    hair(body, "Beard", "beard", 3400, 0.30, 2 if False else 2, 9, 0.0035)
+    hair(body, "Scalp", "scalp", 2600, 0.16, 2, 8, 0.0015)
     m, t, p, _ = nodes("Eye")
     t.links.new(image(t, HERE / "char" / "eye.png").outputs[0], p.inputs["Base Color"])
     p.inputs["Roughness"].default_value, p.inputs["Coat Weight"].default_value, p.inputs["Coat Roughness"].default_value = 0.15, 1.0, 0.02
     load("eyes", [m], 1)
     load("eyebrows", [card_mat("Brow", HERE / "char" / "brow.png", (0.035, 0.028, 0.024))], 1)
     load("eyelashes", [card_mat("Lash", HERE / "char" / "lash.png", (0.010, 0.008, 0.007))], 1)
-    for n, col in (("kameez", (0.30, 0.39, 0.42)), ("shalwar", (0.27, 0.35, 0.38))):
+    for n, col in (("kameez", (0.155, 0.185, 0.190)), ("shalwar", (0.140, 0.165, 0.172))):
         ob = load(n, [cotton(n, col)], 2)
         sm = ob.modifiers.new("Ease", "SMOOTH")
-        sm.factor, sm.iterations = 0.5, 8
+        sm.factor, sm.iterations = 0.5, 2
         ob.modifiers.move(1, 0)
         dp = ob.modifiers.new("Layer", "DISPLACE")                # keep the shirt outside the shalwar
         dp.strength, dp.mid_level = (0.004 if n == "kameez" else -0.004), 0.0
         sd = ob.modifiers.new("Thick", "SOLIDIFY")
         sd.thickness = 0.0016
-    collar(cotton("Collar", (0.30, 0.39, 0.42)))
+    collar(cotton("Collar", (0.155, 0.185, 0.190)))
     cap()
     return body
 
@@ -561,11 +611,11 @@ def light(scene, rep, sun_az):
         e.image = im
         t.links.new(mp.outputs[0], e.inputs[0])
         t.links.new(e.outputs[0], bg.inputs[0])
-        bg.inputs[1].default_value = 1.0
+        bg.inputs[1].default_value = 0.62
     else:
         bg.inputs[0].default_value = (0.5, 0.42, 0.40, 1)
     sd = bpy.data.lights.new("Sun", "SUN")
-    sd.energy, sd.angle, sd.color = 3.2, math.radians(2.5), (1.0, 0.66, 0.38)
+    sd.energy, sd.angle, sd.color = 4.5, math.radians(2.0), (1.0, 0.60, 0.30)
     so = link(bpy.data.objects.new("Sun", sd))
     so.rotation_mode = "QUATERNION"
     d = Vector((math.cos(sun_az), math.sin(sun_az), math.tan(math.radians(13))))
@@ -585,8 +635,8 @@ def build(assets):
     seat = Vector((0, float(J("spine01").y) * 0 + 0.03, float(back[:, 2].min()) + 0.004))
     print("deck", round(deck, 3), "seat", [round(x, 3) for x in seat])
     boat(rep, deck, seat)
-    net_heap(Vector((-0.95, 0.62, deck)), 0.62, 0.42, 0.42, (0.045, 0.19, 0.12), 700, 3)
-    net_heap(Vector((1.25, 0.35, deck)), 0.55, 0.50, 0.36, (0.05, 0.15, 0.24), 600, 9)
+    net_heap(Vector((-0.66, 0.10, seat.z)), 0.34, 0.24, 0.27, (0.045, 0.19, 0.12), 700, 3)
+    net_heap(Vector((0.70, 0.12, seat.z)), 0.32, 0.24, 0.20, (0.05, 0.15, 0.24), 600, 9)
     sea(deck - 0.55)
     # the fish on his right palm
     bv = D["body_v"]
@@ -608,12 +658,16 @@ def build(assets):
     for m in me.materials:
         if m.name.startswith("Fish"):
             pb = m.node_tree.nodes["Principled BSDF"]
+            for x in m.node_tree.nodes:
+                if x.bl_idname == "ShaderNodeMix":
+                    x.inputs["Factor"].default_value = 0.22
+            pb.inputs["Metallic"].default_value, pb.inputs["Roughness"].default_value = 0.72, 0.24
             pb.inputs["Coat Weight"].default_value, pb.inputs["Coat Roughness"].default_value = 1.0, 0.06
     L = 0.108
     n_up = n
-    n = (Matrix.Rotation(math.radians(24), 3, nose) @ n)
-    if n.y > n_up.y:                                                # lean the flank toward the lens
-        n = Matrix.Rotation(math.radians(-48), 3, nose) @ n
+    see = (Vector((-0.46, J("head").y - 1.62, hit[0].z + 0.40)) - hit[0]).normalized()
+    n = n * 0.75 + see * 0.65                                       # lean the flank toward the lens
+    n = (n - nose * nose.dot(n)).normalized()
     zax = nose.cross(n).normalized()                                 # fish lies on its flank: its side faces the sky
     M = Matrix((nose, n, zax)).transposed().to_4x4()
     fish = link(bpy.data.objects.new("Little fish", me))
@@ -656,7 +710,7 @@ def main():
     c.max_bounces, c.transparent_max_bounces, c.sample_clamp_indirect = 8, 16, 5
     r.hair_type = "STRAND" if hasattr(r, "hair_type") else r.hair_type
     scene.view_settings.view_transform, scene.view_settings.look = "AgX", "AgX - Medium High Contrast"
-    scene.view_settings.exposure = 0.35
+    scene.view_settings.exposure = -0.05
     r.image_settings.file_format = "PNG"
     Path(a.out).mkdir(parents=True, exist_ok=True)
     r.filepath = str((Path(a.out) / "test_fisherman.png").resolve())
