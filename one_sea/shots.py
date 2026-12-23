@@ -566,12 +566,12 @@ def s07(sc, rep):
 
 def s08(sc, rep):
     """Bow to bow."""
-    sea(0.55, 21, tint=(0.012, 0.035, 0.040))
+    sea(0.32, 21, tint=(0.012, 0.035, 0.040))
     for s, kw, who in ((-1, dict(main=(0.06, 0.36, 0.50), accent=(0.80, 0.50, 0.08), seed=2, flag=(0.62, 0.50, 0.12)), "ramzan_wait"),
                        (1, dict(main=(0.42, 0.09, 0.05), accent=(0.75, 0.70, 0.55), seed=6, flag=(0.10, 0.30, 0.20)), "dad_wait")):
         root, zd, hull = B.launch(rep, **kw)
         h = 0 if s < 0 else 180
-        root.matrix_world = Matrix.Translation((s * 7.35, 0.25 * s, 0.05)) @ Matrix.Rotation(math.radians(h - 7 * s if s > 0 else 7), 4, "Z") @ Matrix.Rotation(math.radians(2.0 * s), 4, "Y")
+        root.matrix_world = Matrix.Translation((s * 7.35, 0.25 * s, -0.10)) @ Matrix.Rotation(math.radians(h - 7 * s if s > 0 else 7), 4, "Z") @ Matrix.Rotation(math.radians(2.0 * s), 4, "Y")
         # each stands on the foredeck, so chest and head clear the bulwark
         z = 1.22
         p = root.matrix_world @ Vector((4.05, 0, z))
@@ -622,8 +622,8 @@ def s10(sc, rep):
     for o in list(bpy.data.objects):
         if o.name.startswith(("Hung net", "Selvage")):
             K.wobble(o, hang)
-    K.act("ramzan_hold", nod=((0, 0), (0.35, 0), (0.6, -15), (1, -14)), turn=((0, 0), (0.35, 0), (0.6, 24), (1, 25)), ph=0.4)
-    K.act("dad_hold", nod=((0, 0), (0.42, 0), (0.68, -15), (1, -14)), turn=((0, 0), (0.42, 0), (0.68, -24), (1, -25)), ph=2.1)
+    K.act("ramzan_hold", nod=((0, 0), (0.35, 0), (0.6, -21), (1, -20)), turn=((0, 0), (0.35, 0), (0.6, 30), (1, 32)), ph=0.4)
+    K.act("dad_hold", nod=((0, 0), (0.42, 0), (0.68, -21), (1, -20)), turn=((0, 0), (0.42, 0), (0.68, -30), (1, -32)), ph=2.1)
     K.dolly((0, 0.35, -0.22), (0, -0.05, 0.03), (0, 0, -0.18), (0, 0, 0.02), hand=0.008)
     return 0.25
 
@@ -657,7 +657,7 @@ def s12(sc, rep):
     root.matrix_world = Matrix.Translation((0, 0, -level)) @ root.matrix_world
     dz = Vector((0, 0, -level))
     gr, gl, head = gr + dz, grip(J, "L") + dz, J["head"][0] + dz
-    sea(0.10, 17, tint=(0.008, 0.045, 0.050), centre=(2, 1))
+    sea(0.040, 17, tint=(0.008, 0.045, 0.050), centre=(2, 1))
     fs = silver([(k, m) for k, m in U.fish_set(True) if k == 0], 0.2)
     f1 = put_fish(fs, gr + Vector((0.03, -0.035, 0.030)), 0.115, math.radians(-62), 0.12, 0.35)
     f2 = put_fish(fs, (gr + gl) / 2 + Vector((0.0, -0.20, 0.012)), 0.10, math.radians(-100), 0.25, 0.1)
@@ -715,12 +715,12 @@ def s12(sc, rep):
                 o.matrix_world = M @ Matrix.Rotation(0.10 * math.sin(9 * t) * (0.5 + 0.5 * math.sin(2.2 * t)), 4, "Z")
                 return
             a = K.ease(u / 0.5)
-            p = M.translation + d * (0.10 * u + 0.16 * u * u / (0.6 + u)) + Vector((0.012 * math.sin(7 * u + k), 0, -0.022 * K.ease(u / 0.45) - 0.004 * u))
+            p = M.translation + d * (0.055 * u + 0.085 * u * u / (0.6 + u)) + Vector((0.012 * math.sin(7 * u + k), 0, -0.007 * K.ease(u / 0.45)))
             Q = M.to_quaternion().slerp(flat.to_quaternion(), a)
             o.matrix_world = Matrix.Translation(p) @ Q.to_matrix().to_4x4() @ Matrix.Rotation(0.12 * math.sin(14 * u), 4, "Z") @ Matrix.Scale(M.to_scale().x, 4)
         K.ACT.append(f)
-    away(f1, A, 3.0, (0.55, -1.0, 0), 0)
-    away(f2, Bm, 0.0, (0.35, -1.0, 0), 2)
+    away(f1, A, 3.0, (0.70, -0.75, 0), 0)
+    away(f2, Bm, 0.0, (0.25, -0.95, 0), 2)
     for r_ in (root2, root3):
         K.ride(r_, (0, 0, 0), 0.8, 1.0)
     K.act("ramzan_stand", nod=((0, 2), (0.4, 3), (0.75, -2), (1, -5)), lean=((0, 1), (1, -0.5)), sway=0.6)
@@ -849,7 +849,7 @@ def main():
     r.image_settings.file_format = "PNG"
     Path(a.out).mkdir(parents=True, exist_ok=True)
     if a.fps:
-        r.use_persistent_data = True
+        r.use_persistent_data = a.shot not in (3, 6, 9, 10, 12)       # kept data thins the beards after the first frame
         r.image_settings.file_format, r.image_settings.quality = "JPEG", 95
         c.adaptive_threshold = 0.04 if a.samples < 40 else 0.02
         i, n = map(int, a.part.split("/"))

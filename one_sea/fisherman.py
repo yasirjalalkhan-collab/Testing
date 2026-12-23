@@ -328,6 +328,7 @@ def hair(ob, name, group, count, k, mat_slot, children, rough):
     s.normal_factor, s.factor_random, s.object_align_factor = 0.010 * k, 0.006 * k, (0, -0.002 * k, -0.016 * k)
     s.child_type, s.rendered_child_count, s.child_radius = "INTERPOLATED", children, 0.004
     s.roughness_1, s.roughness_1_size, s.roughness_endpoint, s.roughness_2 = rough, 0.02, rough * 1.5, rough
+    s.child_percent, s.display_percentage = children, 100
     s.child_length, s.clump_factor = 0.9, 0.15
     s.root_radius, s.tip_radius, s.radius_scale = 1.0, 0.25, 0.00009
     s.material = mat_slot
