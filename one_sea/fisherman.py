@@ -120,11 +120,17 @@ def shirt_over_shalwar():
 def flatter_chest():
     """Let the shirt front hang closer to the body instead of ballooning over the belly."""
     v = D["kameez_v"].astype(np.float64)
-    tree = BVHTree.FromPolygons([Vector(map(float, p)) for p in D["body_v"]], faces_of("body"))
+    tree = BVHTree.FromPolygons([Vector(map(float, p)) for p in D["body_v"]],
+                                  [f for f in faces_of("body") if all(abs(D["rest"][i][0]) < 0.185 for i in f)])   # trunk only, no arms
     nz = float(D["J_neck01"][0][2])
     ss = lambda x, a, b: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b - a), 0, 1))
-    w = ss(v[:, 2], nz - 0.46, nz - 0.34) * (1 - ss(v[:, 2], nz - 0.13, nz - 0.05)) * (1 - ss(np.abs(v[:, 0]), 0.15, 0.24))
+    w = ss(v[:, 2], nz - 0.46, nz - 0.34) * (1 - ss(v[:, 2], nz - 0.13, nz - 0.05)) * (1 - ss(np.abs(v[:, 0]), 0.19, 0.29))
     w *= v[:, 1] < float(D["J_spine01"][0][1])
+    arms = BVHTree.FromPolygons([Vector(map(float, p)) for p in D["body_v"]],
+                                [f for f in faces_of("body") if any(abs(D["rest"][i][0]) > 0.200 for i in f)])
+    for q in np.flatnonzero(w > 0.01):                                # cloth that belongs to a sleeve stays as draped
+        da, db = arms.find_nearest(Vector(v[q]))[3], tree.find_nearest(Vector(v[q]))[3]
+        w[q] *= float(ss(da - 0.6 * db, 0.012, 0.045))
     move = np.zeros_like(v)
     for q in np.flatnonzero(w > 0.01):
         hit, _, _, d = tree.find_nearest(Vector(v[q]))
@@ -140,6 +146,7 @@ def flatter_chest():
         m = np.zeros_like(v)
         np.add.at(m, a, move[b])
         move = 0.4 * move + 0.6 * m / deg
+    move *= np.clip(w * 4, 0, 1)[:, None]
     D["kameez_v"] = (v + move).astype(np.float32)
 
 
