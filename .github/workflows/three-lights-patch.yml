@@ -1,0 +1,204 @@
+name: Three Lights patch
+
+# Renders only frames 649-720 in 12 small jobs, takes every other frame from run 51172808473,
+# and assembles the film on the branch three-lights-final. Starts only from the branch three-lights-patch.
+
+on:
+  push:
+    branches: [three-lights-patch]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: three-lights-patch
+  cancel-in-progress: true
+
+env:
+  BLENDER_VERSION: "4.3.2"
+  TOTAL_FRAMES: "1440"
+  SOURCE_RUN: "51172808473"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Plan the render jobs
+        id: plan
+        run: |
+          echo "mode=full" >> "$GITHUB_OUTPUT"
+          echo 'matrix={"include":[{"id":0},{"id":1},{"id":2},{"id":3},{"id":4},{"id":5},{"id":6},{"id":7},{"id":8},{"id":9},{"id":10},{"id":11}]}' >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blender.tar.xz
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          file=blender-$BLENDER_VERSION-linux-x64.tar.xz
+          for base in \
+            https://download.blender.org/release/Blender4.3 \
+            https://mirrors.ocf.berkeley.edu/blender/release/Blender4.3 \
+            https://mirror.clarkson.edu/blender/release/Blender4.3 \
+            https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.3
+          do
+            echo "Trying $base"
+            if curl --fail --location --retry 2 --user-agent "Mozilla/5.0" \
+                 "$base/$file" --output "$RUNNER_TEMP/blender.tar.xz"; then
+              exit 0
+            fi
+          done
+          echo "All download mirrors failed"; exit 1
+
+      - name: Unpack Blender
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+
+      - name: Render
+        env:
+          RUN_MODE: ${{ needs.plan.outputs.mode }}
+          JOB: ${{ matrix.id }}
+        run: |
+          first=$(( 649 + JOB * 6 )); last=$(( first + 5 ))
+          args=(--out out --mode full --samples 80 --frames "$first" "$last")
+          echo "Frames $first-$last"
+          set -o pipefail
+          "$RUNNER_TEMP/blender/blender" -b --python-exit-code 1 \
+            --python karachi_three_lights/film.py -- "${args[@]}" 2>&1 \
+            | grep -v -E "^Fra:|Remaining|Synchronizing|Updating|Loading render kernels" | tail -n 80
+          ls out | head
+          test -n "$(ls out/*.png 2>/dev/null)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patch-${{ matrix.id }}
+          path: out/
+          retention-days: 3
+          compression-level: 0
+
+  publish:
+    needs: [plan, render]
+    if: needs.render.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: patch-*
+          path: frames
+          merge-multiple: true
+
+      - name: Every frame must be present
+        run: |
+          n=$(ls frames/f_*.png | wc -l); echo "$n frames"; test "$n" -eq 1440
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core zip > /dev/null
+          python3 -m pip install --quiet --break-system-packages numpy scipy pillow
+
+      - name: Build the result
+        env:
+          RUN_MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          mkdir -p result
+          if [ "$RUN_MODE" = "design" ]; then
+            for f in frames/design_*.png; do
+              ffmpeg -v error -y -i "$f" -q:v 2 "result/$(basename "${f%.png}").jpg"
+            done
+            ffmpeg -v error -y -pattern_type glob -i 'result/design_*.jpg' \
+              -vf "scale=426:240,tile=3x4:padding=6:color=black" -frames:v 1 result/all_shots.jpg
+            exit 0
+          fi
+          if [ "$RUN_MODE" = "preview" ]; then size="640x360"; else size="1280x720"; fi
+          curl -sL --fail -o nastaliq.ttf "https://github.com/google/fonts/raw/main/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf"
+          mkdir subs
+          python3 karachi_three_lights/subtitles.py nastaliq.ttf subs
+          for i in $(seq 1 12); do
+            ffmpeg -v error -y -i "subs/sub_$(printf %02d $i).png" -vf "scale=${size/x/:}" "subs/s$i.png"
+          done
+          if [ -f karachi_three_lights/sound.py ]; then
+            python3 karachi_three_lights/sound.py soundtrack.wav || true
+          fi
+          mkdir -p result/scenes
+          ffmpeg -v error -y -framerate 24 -start_number 1 -i frames/f_%04d.png \
+            -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p clean.mp4
+          for i in $(seq 0 11); do
+            ffmpeg -v error -y -i clean.mp4 -ss "$((i * 5))" -t 5 -c:v libx264 -preset fast -crf 17 -pix_fmt yuv420p \
+              "result/scenes/scene_$(printf %02d $((i + 1))).mp4"
+          done
+          inputs=(-i clean.mp4)
+          chain="[0:v]"
+          for i in $(seq 1 12); do
+            inputs+=(-loop 1 -i "subs/s$i.png")
+            s=$(( (i - 1) * 5 )); a=$s.5; b=$((s + 4)).6
+            chain="${chain}[$i:v]overlay=0:0:enable='between(t,$a,$b)':shortest=0[v$i];[v$i]"
+          done
+          chain="${chain}format=yuv420p[out]"
+          ffmpeg -v error -y "${inputs[@]}" -filter_complex "$chain" -map "[out]" -t 60 \
+            -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p subbed.mp4
+          if [ -f soundtrack.wav ]; then
+            ffmpeg -v error -y -i subbed.mp4 -i soundtrack.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k \
+              -shortest -movflags +faststart "result/three-lights-$RUN_MODE.mp4"
+          else
+            cp subbed.mp4 "result/three-lights-$RUN_MODE.mp4"
+          fi
+          zip -q -r result/three-lights-source.zip karachi_three_lights .github/workflows/three-lights.yml
+          ffprobe -v error -show_entries format=duration:stream=codec_type,width,height -of compact "result/three-lights-$RUN_MODE.mp4"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: three-lights-${{ needs.plan.outputs.mode }}
+          path: result/
+          retention-days: 7
+
+      - name: Push result to branch three-lights-final
+        run: |
+          cp -r result /tmp/result
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan three-lights-final-new
+          git rm -rf -q .
+          rm -rf frames result subs clean.mp4 subbed.mp4 nastaliq.ttf soundtrack.wav
+          cp -r /tmp/result/* .
+          printf 'Output of Render Three Lights (%s, run %s).\n' "${{ needs.plan.outputs.mode }}" "${{ github.run_id }}" > README.md
+          git add -A
+          git commit -q -m "Three Lights ${{ needs.plan.outputs.mode }} output (run ${{ github.run_id }})"
+          git push -f origin HEAD:three-lights-final
