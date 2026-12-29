@@ -1,4 +1,4 @@
 {
  "karachi": {"lat": 24.795, "lon": 67.055, "branch": "flight-map-out", "bbox": "66.90,24.64,67.27,24.98", "months": [1,2,3,10,11,12]},
- "london": {"lat": 51.506, "lon": -0.095, "branch": "flight-map-out-london", "bbox": "-0.42,51.30,0.23,51.71", "months": [4,5,6,7,8,9]}
+ "london": {"lat": 51.506, "lon": -0.095, "branch": "flight-map-out-london", "bbox": "-0.42,51.30,0.23,51.71", "months": [4,5,6]}
 }
