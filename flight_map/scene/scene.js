@@ -4,8 +4,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V = (x, y, z) => new THREE.Vector3(x, z, -y);            // east, north, up -> three
-const QS = new URLSearchParams(location.search), LON = QS.get('city') === 'london', DIR = LON ? 'london/' : 'data/';
-const SHOTS = LON ? {
+const QS = new URLSearchParams(location.search), LON = QS.get('city') === 'london', STRIP = QS.get('city') === 'strip', DIR = LON ? 'london/' : STRIP ? 'strip/' : 'data/';
+const SHOTS = STRIP ? {
+  fly:  { jet: [-1500, -900, 420], yaw: 12, bank: 14, cam: [-64, -8, 17], look: [420, 0, -70], fov: 48, sh: 1500, trees: 6000 },
+  land: { jet: [-300, 0, 21], yaw: 0, bank: 0, cam: [-56, 8.5, 5.5], look: [420, -46, -14], fov: 46, sh: 1200, trees: 6000, gear: 1, pitch: .06 },
+  pc:   { jet: [-1900, 900, 520], yaw: -20, bank: -18, cam: [-60, 10, 17], look: [420, 0, -90], fov: 46, sh: 1900, trees: 6000 },
+} : LON ? {
   high: { jet: [-5200, -4300, 3000], yaw: 38, bank: -10, cam: [-88, 16, 30], look: [900, 60, -400], fov: 52, sh: 5200, trees: 0 },
   mid:  { jet: [-2750, -1500, 560], yaw: 37, bank: 12, cam: [-74, 14, 25], look: [520, 30, -120], fov: 52, sh: 2300, trees: 2900 },
   low:  { jet: [2080, -345, 175], yaw: 157, bank: -5, cam: [-66, -14, 17], look: [420, -6, -36], fov: 54, sh: 1150, trees: 2300 },
@@ -205,15 +209,16 @@ wm.onBeforeCompile = s => {
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.18,gl);')
     .replace('#include <opaque_fragment>', `vec3 rv=reflect(-normalize(vViewPosition),normal);vec3 rw=inverseTransformDirection(rv,viewMatrix);outgoingLight+=gl*mix(vec3(.16,.15,.13),vec3(.20,.29,.40),smoothstep(-.1,.4,rw.y))*.55;\n#include <opaque_fragment>`);
 };
-const walls = new THREE.Mesh(wg, wm); walls.castShadow = walls.receiveShadow = true; sc.add(walls);
+if (!wp.length) wg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+const walls = new THREE.Mesh(wg, wm); walls.castShadow = walls.receiveShadow = true; if (wp.length) sc.add(walls);
 const rg = geo(rp, rc); { rg.computeVertexNormals(); const n = rg.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
 const noisy = (mat, sc1, amt) => { mat.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvw=position;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vw;' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb*=1.+(fbm(vw.xz*${sc1})-.5)*${amt};`); }; return mat; };
-const roofs = new THREE.Mesh(rg, noisy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: LON ? THREE.FrontSide : THREE.DoubleSide }), '.35', LON ? '.45' : '.7')); roofs.receiveShadow = roofs.castShadow = true; sc.add(roofs);
+const roofs = new THREE.Mesh(rg, noisy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: LON ? THREE.FrontSide : THREE.DoubleSide }), '.35', LON ? '.45' : '.7')); roofs.receiveShadow = roofs.castShadow = true; if (rp.length) sc.add(roofs);
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), C = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 const near = (x, y, R) => { const dx = x - cam.position.x, dy = -y - cam.position.z; return dx * dx + dy * dy < R * R; };
-function inst(g, mat, list, put) { const m = new THREE.InstancedMesh(g, mat, list.length); list.forEach((e, i) => { put(e); m.setMatrixAt(i, M); m.setColorAt(i, C); }); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; sc.add(m); return m; }
+function inst(g, mat, list, put) { if (!list.length) return; const m = new THREE.InstancedMesh(g, mat, list.length); list.forEach((e, i) => { put(e); m.setMatrixAt(i, M); m.setColorAt(i, C); }); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; sc.add(m); return m; }
 if (S.trees) {
   const ang = Math.PI / 4;
   inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: .9 }), heads.filter(h => near(h[0], h[1], h[5] < 0 ? 1800 : 4500)), ([x, y, h, s, c, k]) => { if (k < 0) { M.compose(V(x + 2, y + 1, h + .6), Q.setFromAxisAngle(UP, s * 3), new THREE.Vector3(.8, 2.6, 1.9)); C.setRGB(...c); return; } const w = k ? 6 : 3.2; Q.setFromAxisAngle(UP, ang); M.compose(V(x, y, h + (k ? 1.8 : 1.3)), Q, new THREE.Vector3(w, k ? 3.6 : 2.6, w * .8)); C.setRGB(...c); });
@@ -242,7 +247,22 @@ om.onBeforeCompile = s => {
    diffuseColor.rgb=mix(a,vec3(.75),ln*.8);diffuseColor.a=mix(.93,.35,smoothstep(900.,4500.,dd))*mix(.86,1.,vr.z);`);
 };
 if (wpB.length) { const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(wpB, 3)); bg.computeVertexNormals(); const bm = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: 0xa39c8e, roughness: .9, side: THREE.DoubleSide })); bm.castShadow = true; sc.add(bm); }
-const roads = new THREE.Mesh(og, om); roads.receiveShadow = true; roads.renderOrder = 1; sc.add(roads);
+if (STRIP) {                                                     // test runway: markings drawn on a canvas
+  const c = new OffscreenCanvas(8192, 256), k = c.getContext('2d'), X = 8192 / 3000, Y = 256 / 60;
+  k.fillStyle = '#4b4b4a'; k.fillRect(0, 0, 8192, 256); for (let i = 0; i < 26000; i++) { k.fillStyle = rnd() < .5 ? 'rgba(20,20,20,.10)' : 'rgba(150,150,145,.07)'; k.fillRect(rnd() * 8192, rnd() * 256, 10 + rnd() * 90, 1 + rnd() * 2); }
+  k.fillStyle = 'rgba(15,15,15,.35)'; for (const e of [0, 1]) for (let i = 0; i < 90; i++) k.fillRect((e ? 2350 : 330) * X + rnd() * 700, 128 + (rnd() - .5) * 60, 200 + rnd() * 300, 3);
+  k.fillStyle = '#e9e9e4'; for (let x = 150; x < 2850; x += 50) k.fillRect(x * X, 126, 30 * X, 4);
+  for (const y of [5, 247]) k.fillRect(0, y, 8192, 4);
+  for (const x of [8, 2962]) for (let i = 0; i < 12; i++) k.fillRect(x * X, (5 + i * 4.3) * Y, 30 * X, 2 * Y);
+  for (const x of [300, 2655]) for (const y of [15, 36]) k.fillRect(x * X, y * Y, 45 * X, 9 * Y);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3000, 60), new THREE.MeshStandardMaterial({ map: t, roughness: .9 })); m.rotation.x = -Math.PI / 2; m.position.set(1500, .35, 0); m.receiveShadow = true; sc.add(m);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(3120, 84), new THREE.MeshStandardMaterial({ color: 0x7d7566, roughness: 1 })); sh.rotation.x = -Math.PI / 2; sh.position.set(1500, .2, 0); sh.receiveShadow = true; sc.add(sh);
+  const L = [], LM = (col, list) => { const im = new THREE.InstancedMesh(new THREE.SphereGeometry(.45, 8, 6), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }), list.length); list.forEach((p, i) => { M.makeTranslation(p[0], 1, p[1]); im.setMatrixAt(i, M); }); im.frustumCulled = false; sc.add(im); };
+  for (let x = 0; x <= 3000; x += 60) L.push([x, 32], [x, -32]); LM(0xfff3d0, L); LM(0x46e08a, [...Array(14)].map((_, i) => [-2, -29 + i * 4.5]));
+  LM(0xffffff, [...Array(4)].map((_, i) => [330, -46 - i * 9]).slice(0, 2)); LM(0xff4030, [...Array(4)].map((_, i) => [330, -46 - i * 9]).slice(2));
+}
+const roads = new THREE.Mesh(og, om); roads.receiveShadow = true; roads.renderOrder = 1; if (op.length) sc.add(roads);
 if (cars.length) {
   const paint = a => a;
   const prof = new THREE.Shape([[-2.1, .35], [2.1, .35], [2.15, .8], [1.2, .95], [.6, 1.42], [-1.1, 1.45], [-1.9, .98], [-2.15, .9]].map(p => new THREE.Vector2(...p)));
@@ -266,10 +286,10 @@ if (S.trees) {
   window.nt = L.length;
 }
 // ------------------------------------------------ the jet
-const jet = (await new GLTFLoader().loadAsync('data/jet.glb')).scene, env = new THREE.PMREMGenerator(r);
+const jet = (await new GLTFLoader().loadAsync(S.gear ? 'data/jet_gear.glb' : 'data/jet.glb')).scene, env = new THREE.PMREMGenerator(r);
 { const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){float h=normalize(d).y;gl_FragColor=vec4(h>0.?mix(vec3(.75,.83,.92),vec3(.2,.38,.72),pow(h,.5)):mix(vec3(.55,.52,.45),vec3(.3,.27,.22),-h),1.);}' }))); const e = env.fromScene(es).texture;
   jet.traverse(o => { if (o.isMesh) { o.material.envMap = e; o.material.envMapIntensity = .45; if (o.material.name.startsWith('Gloss')) o.material.color.setRGB(.62, .63, .64); o.material.side = THREE.DoubleSide; if (o.material.emissiveIntensity > 5) o.material.emissiveIntensity = 2; o.castShadow = o.receiveShadow = S.sh < 1500; } }); }
-const pv = new THREE.Group(); pv.add(jet); pv.position.copy(J); pv.rotation.order = 'YZX'; pv.rotation.set(-S.bank * Math.PI / 180, yaw, .035); sc.add(pv);
+const pv = new THREE.Group(); pv.add(jet); pv.position.copy(J); pv.rotation.order = 'YZX'; pv.rotation.set(-S.bank * Math.PI / 180, yaw, S.pitch || .035); sc.add(pv);
 r.render(sc, cam);
 console.log('READY buildings ' + count + ' cars ' + cars.length + ' trees ' + (window.nt || 0) + ' tris ' + r.info.render.triangles + ' calls ' + r.info.render.calls);
 document.title = 'ready';
