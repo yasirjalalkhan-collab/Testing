@@ -1,0 +1,43 @@
+name: Flight map data
+
+# Real Karachi ground for the flight game trial. Result: branch flight-map-out.
+
+on:
+  push:
+    branches: [flight-map-test]
+    paths: [".github/workflows/flight-map.yml", "flight_map/fetch_*.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  data:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages pmtiles mapbox-vector-tile shapely rasterio numpy pillow
+          mkdir -p /tmp/pmt out
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --dir /tmp/pmt
+          tar -xzf /tmp/pmt/*.tar.gz -C /tmp/pmt
+      - name: Map
+        run: |
+          for i in $(seq 1 14); do
+            d=$(date -u -d "$i days ago" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then SRC="https://build.protomaps.com/$d.pmtiles"; break; fi
+          done
+          /tmp/pmt/pmtiles extract "$SRC" area.pmtiles --bbox=66.90,24.64,67.27,24.98 --minzoom=13 --maxzoom=15
+          python3 flight_map/fetch_map.py area.pmtiles out/map.json 2>&1 | tee out/log.txt
+      - name: Satellite
+        if: always()
+        run: python3 flight_map/fetch_satellite.py out 2>&1 | tee -a out/log.txt
+      - name: Publish
+        if: always()
+        run: |
+          cd out && git init -q -b flight-map-out && git add -A
+          git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Map data (c) OpenStreetMap contributors; modified Copernicus Sentinel data"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" flight-map-out
