@@ -8,7 +8,7 @@ on:
     paths: [".github/workflows/flight-map.yml", "flight_map/fetch_*.py", "flight_map/cities.json"]
 
 env:
-  CITY: london
+  CITY: karachi_full
 
 permissions:
   contents: write
@@ -16,14 +16,14 @@ permissions:
 jobs:
   data:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Tools
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -m pip install --quiet --break-system-packages pmtiles mapbox-vector-tile shapely rasterio numpy pillow
+          python3 -m pip install --quiet --break-system-packages pmtiles mapbox-vector-tile shapely rasterio numpy pillow pyarrow
           mkdir -p /tmp/pmt out
           gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --dir /tmp/pmt
           tar -xzf /tmp/pmt/*.tar.gz -C /tmp/pmt
@@ -34,7 +34,14 @@ jobs:
             if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then SRC="https://build.protomaps.com/$d.pmtiles"; break; fi
           done
           /tmp/pmt/pmtiles extract "$SRC" area.pmtiles --bbox="$(jq -r .$CITY.bbox flight_map/cities.json)" --minzoom=13 --maxzoom=15
-          python3 flight_map/fetch_map.py area.pmtiles out/map.json $CITY 2>&1 | tee out/log.txt
+          python3 flight_map/fetch_region.py map area.pmtiles out $CITY 2>&1 | tee out/log.txt
+      - name: Buildings
+        if: always()
+        timeout-minutes: 20
+        run: python3 flight_map/fetch_region.py buildings - out $CITY 2>&1 | tee -a out/log.txt
+      - name: Heights
+        if: always()
+        run: python3 flight_map/fetch_region.py heights - out $CITY 2>&1 | tee -a out/log.txt
       - name: Satellite
         if: always()
         run: python3 flight_map/fetch_satellite.py out $CITY 2>&1 | tee -a out/log.txt
