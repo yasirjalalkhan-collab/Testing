@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const V = (x, y, z) => new THREE.Vector3(x, z, -y);            // east, north, up -> three
 const QS = new URLSearchParams(location.search), LON = QS.get('city') === 'london', STRIP = QS.get('city') === 'strip', DIR = LON ? 'london/' : STRIP ? 'strip/' : 'data/';
 const SHOTS = STRIP ? {
+  cock: { jet: [-2300, -420, 420], yaw: 12, bank: 0, cam: [0, 0, 0], look: [420, 0, -59], fov: 50, sh: 1500, trees: 6000, inside: 1 },
   fly:  { jet: [-1500, -900, 420], yaw: 12, bank: 14, cam: [-64, -8, 17], look: [420, 0, -70], fov: 48, sh: 1500, trees: 6000 },
   land: { jet: [-300, 0, 21], yaw: 0, bank: 0, cam: [-56, 8.5, 5.5], look: [420, -46, -14], fov: 46, sh: 1200, trees: 6000, gear: 1, pitch: .06 },
   pc:   { jet: [-1900, 900, 520], yaw: -20, bank: -18, cam: [-60, 10, 17], look: [420, 0, -90], fov: 46, sh: 1900, trees: 6000 },
@@ -289,7 +290,7 @@ if (S.trees) {
 const jet = (await new GLTFLoader().loadAsync(S.gear ? 'data/jet_gear.glb' : 'data/jet.glb')).scene, env = new THREE.PMREMGenerator(r);
 { const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){float h=normalize(d).y;gl_FragColor=vec4(h>0.?mix(vec3(.75,.83,.92),vec3(.2,.38,.72),pow(h,.5)):mix(vec3(.55,.52,.45),vec3(.3,.27,.22),-h),1.);}' }))); const e = env.fromScene(es).texture;
   jet.traverse(o => { if (o.isMesh) { o.material.envMap = e; o.material.envMapIntensity = .45; if (o.material.name.startsWith('Gloss')) o.material.color.setRGB(.62, .63, .64); o.material.side = THREE.DoubleSide; if (o.material.emissiveIntensity > 5) o.material.emissiveIntensity = 2; o.castShadow = o.receiveShadow = S.sh < 1500; } }); }
-const pv = new THREE.Group(); pv.add(jet); pv.position.copy(J); pv.rotation.order = 'YZX'; pv.rotation.set(-S.bank * Math.PI / 180, yaw, S.pitch || .035); sc.add(pv);
+const pv = new THREE.Group(); pv.add(jet); pv.position.copy(J); pv.rotation.order = 'YZX'; pv.rotation.set(-S.bank * Math.PI / 180, yaw, S.pitch || .035); if (!S.inside) sc.add(pv);
 r.render(sc, cam);
 console.log('READY buildings ' + count + ' cars ' + cars.length + ' trees ' + (window.nt || 0) + ' tris ' + r.info.render.triangles + ' calls ' + r.info.render.calls);
 document.title = 'ready';
