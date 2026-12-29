@@ -1,0 +1,100 @@
+roads minor_road residential 175546
+roads minor_road service 18657
+pois street_lamp  6266
+roads major_road tertiary 5359
+roads path footway 3332
+pois place_of_worship  3301
+pois restaurant  2999
+pois residential  2774
+roads other living_street 2458
+pois yes  2127
+roads major_road secondary 2102
+landuse grass  2000
+pois bank  1678
+landuse residential  1593
+roads minor_road unclassified 1479
+roads major_road primary 1383
+pois clothes  1305
+pois school  1248
+pois fast_food  987
+landuse park  980
+places neighbourhood  970
+pois general  885
+pois tree  871
+pois hospital  869
+landuse other  863
+pois bus_stop  800
+pois bakery  800
+pois electronics  712
+pois park  692
+pois cafe  677
+water ocean  670
+landuse industrial  615
+pois wholesale  588
+roads rail rail 574
+landuse scrub  567
+pois clinic  539
+roads major_road trunk 534
+pois fuel  518
+pois car_repair  515
+pois pharmacy  484
+pois car  481
+pois beauty  476
+landuse wetland  467
+pois supermarket  465
+roads major_road primary_link 460
+pois community_centre  449
+roads aeroway taxiway 448
+landuse pitch  424
+pois furniture  420
+pois repair  385
+landuse sand  381
+pois hairdresser  377
+pois hotel  365
+pois mobile_phone  349
+pois dairy  330
+pois travel_agency  327
+pois atm  321
+pois marketplace  320
+landuse school  311
+pois computer  310
+pois mall  308
+roads path track 306
+pois caterer  295
+roads path path 293
+pois wood  291
+roads major_road secondary_link 277
+roads path steps 274
+roads major_road trunk_link 271
+pois tailor  265
+pois jewelry  264
+water water  258
+landuse farmland  257
+roads major_road tertiary_link 257
+pois ice_cream  252
+pois car_parts  249
+pois events_venue  247
+pois motorcycle_repair  243
+pois college  241
+pois books  236
+pois medical_supply  230
+pois turning_circle  228
+pois shoes  226
+water river  215
+water stream  214
+pois traffic_signals  208
+roads highway motorway 203
+pois fitness_centre  201
+landuse garden  199
+pois military  180
+landuse military  176
+release overturemaps-us-west-2/release/2026-12-16.0
+{'Google Open Buildings': 1167401, 'with height': 123, 'with floors': 58030, 'Microsoft ML Buildings': 263453, 'OpenStreetMap': 113062} kept 1543945
+Copernicus_DSM_COG_10_N24_00_E066_00_DEM ok
+Copernicus_DSM_COG_10_N24_00_E067_00_DEM ok
+Copernicus_DSM_COG_10_N25_00_E066_00_DEM ok
+Copernicus_DSM_COG_10_N25_00_E067_00_DEM ok
+height -6.7866826 174.43777 empty 0.0
+{'2026-12-26': 2, '2026-12-23': 3, '2026-12-21': 3, '2026-12-20': 2, '2026-12-18': 3, '2026-12-16': 3, '2026-12-13': 7, '2026-12-11': 2, '2026-12-01': 1, '2026-11-30': 3, '2026-11-28': 3, '2026-11-26': 3, '2026-11-23': 6, '2026-11-21': 3, '2026-11-16': 3, '2026-11-11': 3, '2026-11-10': 3, '2026-11-08': 3, '2026-11-06': 3, '2026-11-03': 6, '2026-11-01': 3, '2026-10-29': 3, '2026-10-27': 3, '2026-10-24': 3, '2026-10-22': 3, '2026-10-21': 3, '2026-10-19': 3, '2026-10-17': 3, '2026-10-14': 6, '2026-10-12': 3, '2026-10-07': 1, '2026-10-04': 3, '2026-10-02': 3, '2026-10-01': 3}
+2026-10-22 0.0003
+day 2026-10-22
