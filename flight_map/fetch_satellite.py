@@ -1,6 +1,6 @@
 """Cloud-free Sentinel-2 ground picture, reprojected to local metres round the scene origin.
 
-    python3 flight_map/fetch_satellite.py OUTDIR
+    python3 flight_map/fetch_satellite.py OUTDIR CITY
 
 Contains modified Copernicus Sentinel data. Source: public sentinel-cogs archive through Earth Search.
 """
@@ -8,6 +8,7 @@ import json
 import sys
 import urllib.request
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 import rasterio
@@ -16,29 +17,31 @@ from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 
-LAT, LON, HALF = 24.795, 67.055, 20480          # metres each way
 out = sys.argv[1]
-body = {"collections": ["sentinel-2-l2a"], "bbox": [66.86, 24.62, 67.25, 24.97],
-        "datetime": "2025-10-01T00:00:00Z/2026-12-28T00:00:00Z",
-        "query": {"eo:cloud_cover": {"lt": 3}}, "limit": 200}
+CITY = json.load(open(Path(__file__).with_name("cities.json")))[sys.argv[2]]
+LAT, LON, HALF = CITY["lat"], CITY["lon"], 20480          # metres each way
+body = {"collections": ["sentinel-2-l2a"], "bbox": [LON - .3, LAT - .19, LON + .3, LAT + .19],
+        "datetime": "2025-04-01T00:00:00Z/2026-12-28T00:00:00Z",
+        "query": {"eo:cloud_cover": {"lt": 15}}, "limit": 200}
 req = urllib.request.Request("https://earth-search.aws.element84.com/v1/search",
                              json.dumps(body).encode(), {"Content-Type": "application/json"})
 items = json.load(urllib.request.urlopen(req, timeout=60))["features"]
 days = defaultdict(list)
 for it in items:
-    days[it["properties"]["datetime"][:10]].append(it)
+    if int(it["properties"]["datetime"][5:7]) in CITY["months"]:
+        days[it["properties"]["datetime"][:10]].append(it)
 print({d: len(v) for d, v in days.items()})
 crs = f"+proj=eqc +lat_ts={LAT} +lat_0={LAT} +lon_0={LON} +datum=WGS84 +units=m"
 env = rasterio.Env(AWS_NO_SIGN_REQUEST="YES", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR")
 
 
-def mosaic(its, asset, res, bands):
+def mosaic(its, asset, res, bands, how=Resampling.cubic):
     n = int(2 * HALF / res)
     tr = from_origin(-HALF, HALF, res, res)
     acc = np.zeros((bands, n, n), "float32")
     for it in its:
         with rasterio.open(it["assets"][asset]["href"]) as src, \
-             WarpedVRT(src, crs=crs, transform=tr, width=n, height=n, resampling=Resampling.cubic) as v:
+             WarpedVRT(src, crs=crs, transform=tr, width=n, height=n, resampling=how) as v:
             a = v.read(list(range(1, bands + 1))).astype("float32")
         hole = acc.max(0) == 0
         acc[:, hole] = a[:, hole]
@@ -47,11 +50,19 @@ def mosaic(its, asset, res, bands):
 
 with env:
     order = sorted(days, key=lambda d: (np.mean([i["properties"]["eo:cloud_cover"] for i in days[d]]), d))
-    for day in order[:12]:
-        if (mosaic(days[day], "visual", 160, 3).max(0) > 0).mean() > 0.995:
+    best = None
+    for d in order[:25]:                                  # clearest day over the city itself, by the scene class layer
+        if (mosaic(days[d], "visual", 320, 3).max(0) > 0).mean() < 0.995:
+            continue
+        c = mosaic(days[d], "scl", 160, 1, Resampling.nearest)[0]
+        k = np.isin(c, (3, 8, 9, 10))
+        score = k.mean() + 4 * k[70:186, 70:186].mean()
+        print(d, round(float(score), 4))
+        if best is None or score < best[0]:
+            best = (score, d)
+        if score < 0.0005:
             break
-    else:
-        raise SystemExit("no full day")
+    day = best[1]
     its = days[day]
     rgb = mosaic(its, "visual", 10, 3)
     red, nir = mosaic(its, "red", 10, 1)[0], mosaic(its, "nir", 10, 1)[0]

@@ -1,11 +1,14 @@
 name: Flight map data
 
-# Real Karachi ground for the flight game trial. Result: branch flight-map-out.
+# Real Karachi ground for the flight game trial. One branch per city, see flight_map/cities.json.
 
 on:
   push:
     branches: [flight-map-test]
-    paths: [".github/workflows/flight-map.yml", "flight_map/fetch_*.py"]
+    paths: [".github/workflows/flight-map.yml", "flight_map/fetch_*.py", "flight_map/cities.json"]
+
+env:
+  CITY: london
 
 permissions:
   contents: write
@@ -30,14 +33,15 @@ jobs:
             d=$(date -u -d "$i days ago" +%Y%m%d)
             if curl -sfI "https://build.protomaps.com/$d.pmtiles" > /dev/null; then SRC="https://build.protomaps.com/$d.pmtiles"; break; fi
           done
-          /tmp/pmt/pmtiles extract "$SRC" area.pmtiles --bbox=66.90,24.64,67.27,24.98 --minzoom=13 --maxzoom=15
-          python3 flight_map/fetch_map.py area.pmtiles out/map.json 2>&1 | tee out/log.txt
+          /tmp/pmt/pmtiles extract "$SRC" area.pmtiles --bbox="$(jq -r .$CITY.bbox flight_map/cities.json)" --minzoom=13 --maxzoom=15
+          python3 flight_map/fetch_map.py area.pmtiles out/map.json $CITY 2>&1 | tee out/log.txt
       - name: Satellite
         if: always()
-        run: python3 flight_map/fetch_satellite.py out 2>&1 | tee -a out/log.txt
+        run: python3 flight_map/fetch_satellite.py out $CITY 2>&1 | tee -a out/log.txt
       - name: Publish
         if: always()
         run: |
-          cd out && git init -q -b flight-map-out && git add -A
+          B=$(jq -r .$CITY.branch flight_map/cities.json)
+          cd out && git init -q -b "$B" && git add -A
           git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Map data (c) OpenStreetMap contributors; modified Copernicus Sentinel data"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" flight-map-out
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "$B"
